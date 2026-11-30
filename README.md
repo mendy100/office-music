@@ -70,5 +70,11 @@ npx wrangler deploy
 - **Speaker:** "Office speaker", Google Home Mini, on the office Wi-Fi. It plays MP3/AAC/HLS links.
 - **Cast needs a secure page** (https) and **Chrome**. It doesn't work on iPad/Safari or Fire tablets.
 - When a sender disconnects *cleanly*, the speaker stops the music. The page avoids that; keep it that way.
-- Zing is **not** included: its music is behind a paid subscription and isn't offered as public links.
+- **Zing** (the Zing tab) goes through the relay. Each Chrome signs in once on the Zing tab with the Zing email and
+  password. The password goes only to Zing's sign-in (Google), it is **not** saved; the page keeps just a refresh token in
+  that Chrome's `localStorage` and hands the relay a short-lived token. **Never put the Zing login in this repo (it is public).**
+  Optional fallback: the relay can instead hold a login as Cloudflare secrets (`npx wrangler secret put ZING_EMAIL` and
+  `ZING_PASSWORD`, run from `relay/`), used only when the page sends no token.
+  Zing's `Z+` (premium) tracks only play if the login has a subscription. The relay endpoints are
+  `/zing/search?q=` (used by the page) and `/zing/p/<trackId>.mp3?t=<token>` (fetched by the speaker).
 - The office uses a **Techloq** filter. Some sites are blocked on the PCs but not for the speaker.
