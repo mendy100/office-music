@@ -182,6 +182,13 @@
     background: var(--soft); border-radius: 8px; font-size: 14px; }
   .ozsrc { display: inline-block; margin-top: 12px; font-size: 13px; }
   .drivealbum { margin-bottom: 14px; }
+  .drivefolder { margin: 18px 0 26px; }
+  .drivefhead { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .drivefhead h3 { margin: 0; font-size: 19px; }
+  .drivetag { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; }
+  .driverm { margin-inline-start: auto; width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--line);
+    background: var(--bg); color: var(--muted); font-size: 16px; cursor: pointer; }
+  .driverm:hover { color: var(--stop); border-color: var(--stop); }
   .drivehead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .drivehead .ozh { margin: 4px 0 8px; }
   .driveall { display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 999px; background: var(--blue);
@@ -746,10 +753,14 @@ async function ozNigun(body, s) {
   body.appendChild(page);
 }
 
-// ---- Google Drive: songs from a shared Drive folder (through our relay, which the speaker accepts) ----
+// ---- Google Drive: songs from shared Drive folders (through our relay, which the speaker accepts) ----
+// Folders come from two places:
+//   drive-folders.json in this repo  -> everyone in the office sees them
+//   "+ Add a Drive folder" button    -> saved only in that person's Chrome (localStorage)
 const RELAY_BASE = 'https://oitzer-relay.mendy-041.workers.dev';
-const DRIVE_FOLDER_ID = '1UThyvwMN1aCpKOyg321SiyKMqos69Rl1';   // the office's shared music folder
-let driveTree = null, driveLoading = null;
+const DRIVE_MINE_KEY = 'officeMusicDriveFolders';
+let driveOffice = null;                 // [{id, name}] from drive-folders.json
+const driveTrees = new Map();           // folder id -> loaded tree (or a pending promise)
 
 const driveSong = (s, album) => {
   const c = { url: `${RELAY_BASE}/d/${s.id}`, name: s.name.replace(/\.(mp3|m4a|aac|wav|ogg|opus|flac)$/i, ''),
@@ -758,50 +769,115 @@ const driveSong = (s, album) => {
   return c;
 };
 
-function driveLoad() {
-  if (driveTree) return Promise.resolve(driveTree);
-  if (driveLoading) return driveLoading;
-  $('driveinfo').textContent = 'Loading the Drive folder…';
-  driveLoading = fetch(`${RELAY_BASE}/df/${DRIVE_FOLDER_ID}`, { cache: 'no-cache' }).then(r => r.json()).then(d => {
+function driveMine() { try { return JSON.parse(localStorage.getItem(DRIVE_MINE_KEY) || '[]'); } catch (e) { return []; } }
+function driveSaveMine(list) { try { localStorage.setItem(DRIVE_MINE_KEY, JSON.stringify(list)); } catch (e) {} }
+
+// Accepts any Drive folder link (or a bare folder id).
+function driveFolderId(link) {
+  const m = /\/folders\/([A-Za-z0-9_-]{10,})/.exec(link) || /[?&]id=([A-Za-z0-9_-]{10,})/.exec(link) || /^([A-Za-z0-9_-]{20,})$/.exec(link.trim());
+  return m ? m[1] : null;
+}
+
+async function driveOfficeFolders() {
+  if (driveOffice) return driveOffice;
+  try { driveOffice = await (await fetch('drive-folders.json', { cache: 'no-cache' })).json(); }
+  catch (e) { driveOffice = []; }
+  return driveOffice;
+}
+
+function driveLoad(id) {
+  if (driveTrees.has(id)) return driveTrees.get(id);
+  const p = fetch(`${RELAY_BASE}/df/${id}`, { cache: 'no-cache' }).then(r => r.json()).then(d => {
     if (d.error) throw new Error(d.error);
-    driveTree = {
+    const tree = {
       name: d.name,
-      songs: (d.songs || []).map(s => driveSong(s, d.name)),
-      albums: (d.albums || []).map(a => ({ name: a.name, songs: (a.songs || []).map(s => driveSong(s, a.name)) })),
+      groups: [
+        ...((d.songs || []).length ? [{ name: d.name || 'Songs', songs: d.songs.map(s => driveSong(s, d.name)) }] : []),
+        ...(d.albums || []).filter(a => (a.songs || []).length).map(a => ({ name: a.name, songs: a.songs.map(s => driveSong(s, a.name)) })),
+      ],
     };
-    const total = driveTree.songs.length + driveTree.albums.reduce((n, a) => n + a.songs.length, 0);
-    $('driveinfo').textContent = `${total} songs`;
-    return driveTree;
-  }).catch(e => { driveLoading = null; $('driveinfo').textContent = 'Could not load the Drive folder: ' + e.message; throw e; });
-  return driveLoading;
+    driveTrees.set(id, tree);
+    return tree;
+  }).catch(e => { driveTrees.delete(id); throw e; });
+  driveTrees.set(id, p);
+  return p;
 }
 
 async function driveRender() {
-  let t;
-  try { t = await driveLoad(); } catch (e) { return; }
   const body = $('drivebody');
+  const office = (await driveOfficeFolders()).map(f => ({ ...f, mine: false }));
+  const mine = driveMine().filter(f => !office.some(o => o.id === f.id)).map(f => ({ ...f, mine: true }));
+  const folders = [...office, ...mine];
   body.innerHTML = '';
-  const groups = [...(t.songs.length ? [{ name: t.name || 'Songs', songs: t.songs }] : []), ...t.albums.filter(a => a.songs.length)];
-  if (!groups.length) { body.innerHTML = '<div class="ozinfo">No audio files found in this folder.</div>'; return; }
-  groups.forEach(g => {
-    const box = document.createElement('div'); box.className = 'ozpage drivealbum';
-    const head = document.createElement('div'); head.className = 'drivehead';
-    const h = document.createElement('h3'); h.className = 'ozh'; h.dir = 'auto'; h.textContent = `${g.name} (${g.songs.length})`;
-    const all = document.createElement('button'); all.className = 'driveall'; all.innerHTML = `${PLAY_ICON}<span>Play album</span>`;
-    all.onclick = () => playAlbum(g.songs, 0, all);
-    head.append(h, all);
-    const list = document.createElement('div'); list.className = 'ozrecs page';
-    g.songs.forEach((s, i) => {
-      const el = document.createElement('div'); el.className = 'ozrec'; el.dataset.url = s.url;
-      el.innerHTML = `<button class="ozplay small" title="Play on the speaker">${PLAY_ICON}</button><span class="ozmeta" dir="auto"></span>`;
-      el.querySelector('.ozmeta').textContent = s.name;
-      el.onclick = () => playAlbum(g.songs, i, el);   // play from this song to the end of the album
-      list.appendChild(el);
-    });
-    box.append(head, list);
-    body.appendChild(box);
-  });
+  if (!folders.length) { body.innerHTML = '<div class="ozinfo">No Drive folders yet. Click "+ Add a Drive folder".</div>'; return; }
+
+  let total = 0;
+  await Promise.all(folders.map(async f => {
+    const card = document.createElement('div'); card.className = 'drivefolder';
+    const head = document.createElement('div'); head.className = 'drivefhead';
+    const h = document.createElement('h3'); h.dir = 'auto'; h.textContent = f.name || 'Drive folder';
+    const tag = document.createElement('span'); tag.className = 'drivetag'; tag.textContent = f.mine ? 'Only in this Chrome' : 'Everyone';
+    head.append(h, tag);
+    if (f.mine) {
+      const rm = document.createElement('button'); rm.className = 'driverm'; rm.title = 'Remove this folder from this Chrome'; rm.textContent = '×';
+      rm.onclick = () => {
+        if (!confirm(`Remove "${f.name || 'this folder'}" from this Chrome? (Nothing is deleted from Google Drive.)`)) return;
+        driveSaveMine(driveMine().filter(x => x.id !== f.id)); driveRender();
+      };
+      head.appendChild(rm);
+    }
+    const inner = document.createElement('div'); inner.innerHTML = '<div class="ozinfo">Loading…</div>';
+    card.append(head, inner);
+    body.appendChild(card);                       // keep the order of the list while folders load
+    try {
+      const t = await driveLoad(f.id);
+      if (!f.name && t.name) h.textContent = t.name;
+      inner.innerHTML = '';
+      if (!t.groups.length) { inner.innerHTML = '<div class="ozinfo">No audio files found in this folder.</div>'; return; }
+      t.groups.forEach(g => { total += g.songs.length; inner.appendChild(driveAlbum(g)); });
+    } catch (e) {
+      inner.innerHTML = '<div class="ozinfo">Could not load this folder. Is it shared as "Anyone with the link"?</div>';
+    }
+  }));
+  $('driveinfo').textContent = `${folders.length} folder${folders.length > 1 ? 's' : ''} · ${total} songs`;
   if (lastStatus) render(lastStatus);
+}
+
+function driveAlbum(g) {
+  const box = document.createElement('div'); box.className = 'ozpage drivealbum';
+  const head = document.createElement('div'); head.className = 'drivehead';
+  const h = document.createElement('h3'); h.className = 'ozh'; h.dir = 'auto'; h.textContent = `${g.name} (${g.songs.length})`;
+  const all = document.createElement('button'); all.className = 'driveall'; all.innerHTML = `${PLAY_ICON}<span>Play album</span>`;
+  all.onclick = () => playAlbum(g.songs, 0, all);
+  head.append(h, all);
+  const list = document.createElement('div'); list.className = 'ozrecs page';
+  g.songs.forEach((s, i) => {
+    const el = document.createElement('div'); el.className = 'ozrec'; el.dataset.url = s.url;
+    el.innerHTML = `<button class="ozplay small" title="Play on the speaker">${PLAY_ICON}</button><span class="ozmeta" dir="auto"></span>`;
+    el.querySelector('.ozmeta').textContent = s.name;
+    el.onclick = () => playAlbum(g.songs, i, el);   // play from this song to the end of the album
+    list.appendChild(el);
+  });
+  box.append(head, list);
+  return box;
+}
+
+async function driveAddFolder() {
+  const link = prompt('Paste a Google Drive folder link.\nThe folder must be shared as "Anyone with the link".');
+  if (!link) return;
+  const id = driveFolderId(link);
+  if (!id) return toast('That does not look like a Google Drive folder link');
+  const office = await driveOfficeFolders();
+  if (office.some(f => f.id === id) || driveMine().some(f => f.id === id)) return toast('That folder is already in the list');
+  toast('Checking the folder…');
+  try {
+    const t = await driveLoad(id);
+    driveSaveMine([...driveMine(), { id, name: t.name || '' }]);
+    toast('Added: ' + (t.name || 'Drive folder'));
+    driveRender();
+  } catch (e) {
+    toast('Could not open that folder. Share it as "Anyone with the link" and try again.');
+  }
 }
 
 // Play a list of songs in order on the speaker (a Cast queue), starting at `start`.
@@ -1048,10 +1124,11 @@ $('who').addEventListener('change', myName);
   addTab('drive', 'Google Drive');
   const dv = document.createElement('section'); dv.id = 'drivesec'; dv.dataset.group = 'drive'; dv.hidden = true; dv.dir = 'ltr';
   dv.innerHTML = `<h2>Google Drive</h2>
-    <div class="ozbar"><span class="ozinfo" id="driveinfo"></span></div>
+    <div class="ozbar"><button class="ozbackbtn" id="driveadd" type="button">+ Add a Drive folder</button><span class="ozinfo" id="driveinfo"></span></div>
     <div id="drivebody"></div>
-    <div class="ozinfo" style="margin-top:14px">Songs from the office's shared Google Drive folder. To add songs, put audio files in that folder (or a sub-folder for an album).</div>`;
+    <div class="ozinfo" style="margin-top:14px">Songs from shared Google Drive folders. To add songs, put audio files in a folder (a sub-folder shows as an album). Folders marked "Everyone" come from drive-folders.json in the project; folders you add here are saved only in this Chrome.</div>`;
   root.appendChild(dv);
+  $('driveadd').onclick = driveAddFolder;
   addTab('zing', 'Zing');
   const zs = document.createElement('section'); zs.id = 'zsec'; zs.dataset.group = 'zing'; zs.hidden = true;
   zs.innerHTML = `<h2>Zing</h2>

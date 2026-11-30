@@ -33,9 +33,10 @@ but can't play anything.
 - **אוצר הניגונים**: browses oitzerhanigunim.org using its public API (`https://api.oitzerhanigunim.org/api/...`):
   `song-index` (all niggunim), `song-detail/{id}` (info), `nigun-recordings/{id}` (recordings).
 
-- **Google Drive**: songs from the office's shared Drive folder (`DRIVE_FOLDER_ID` in `index.html`).
+- **Google Drive**: songs from shared Drive folders. Folders in **`drive-folders.json`** show for everyone;
+  the **+ Add a Drive folder** button adds a folder only in that person's Chrome (`localStorage`).
   Each sub-folder shows as an album with a **Play album** button (a Cast queue). To add songs, drop audio
-  files into that folder. The folder must be shared as "Anyone with the link".
+  files into a folder. Folders must be shared as "Anyone with the link".
   Single Drive file links can also be added in **My streams**.
 
 ### Why the relay exists
