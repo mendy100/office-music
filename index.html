@@ -250,6 +250,19 @@
   .dv-empty { color: var(--muted); padding: 14px 2px; }
   @media (max-width: 600px) { .dv-cover.big { width: 140px; } .dv-ainfo h2 { font-size: 22px; } .dv-grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; } }
 
+  /* ---- Drive: covers, artists ---- */
+  .dv-cover { overflow: hidden; }
+  .dv-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .dv-cover.has-art .dv-note { visibility: hidden; }
+  .dv-cover .dv-cardplay { z-index: 2; }
+  .dv-cover.round { border-radius: 50%; }
+  .dv-artist .dv-ct, .dv-artist .dv-cs { text-align: center; }
+  .dv-taginfo { color: var(--muted); font-size: 13px; display: flex; align-items: center; gap: 8px; min-height: 0; }
+  .dv-taginfo:empty { display: none; }
+  .dv-al.link { cursor: pointer; }
+  .dv-al.link:hover { color: var(--blue); text-decoration: underline; }
+  .dv-th, .dv-tr { grid-template-columns: 40px minmax(0, 1.4fr) minmax(0, 1fr) 40px !important; }
+
   /* my own streams */
   .addcard .pic { border: 2px dashed var(--line); background: var(--soft); display: grid; place-items: center;
     color: var(--blue); font-size: 54px; font-weight: 300; box-shadow: none; }
@@ -1150,7 +1163,8 @@ const driveTrees = new Map();           // folder id -> loaded tree (or a pendin
 
 const driveSong = (s, album) => {
   const c = { url: `${RELAY_BASE}/d/${s.id}`, name: s.name.replace(/\.(mp3|m4a|aac|wav|ogg|opus|flac)$/i, ''),
-              artist: album || '', custom: 'drive', file: true, image: null };
+              artist: album || '', album: album || '', fid: s.id, tagArtist: '', tagAlbum: '',
+              custom: 'drive', file: true, image: null };
   byUrl[c.url] = c;
   return c;
 };
@@ -1189,10 +1203,61 @@ function driveLoad(id) {
   return p;
 }
 
-// ---- Drive views: library (album cards) · album page (tracks) · search ----
-let driveView = { type: 'home' };            // { type: 'home' } or { type: 'album', folderId, idx }
+// ---- Drive views: library (albums + artists) · album page · artist page · search ----
+let driveView = { type: 'home' };            // home | { type: 'album', folderId, idx } | { type: 'artist', name }
 let driveQ = '';                              // search text
 let driveLib = [];                            // [{ id, name, mine, tree?, error? }]
+
+// ---- tags (artist / title / album / cover) read from the MP3 files by the relay; remembered in this Chrome ----
+const DRIVE_TAG_KEY = 'officeMusicDriveTags';
+let driveTagCache = (() => { try { return JSON.parse(localStorage.getItem(DRIVE_TAG_KEY) || '{}'); } catch (e) { return {}; } })();
+let driveTagsBusy = false;
+const driveArt = fid => `${RELAY_BASE}/dart/${fid}`;
+
+function driveApplyTags(c) {
+  const t = driveTagCache[c.fid];
+  if (!t) return;
+  if (t.title) c.name = t.title;
+  c.tagArtist = t.artist || t.albumArtist || '';
+  c.tagAlbum = t.album || '';
+  if (c.tagArtist) c.artist = c.tagArtist;
+  if (t.art) c.image = driveArt(c.fid);
+}
+
+function driveAllSongs() { return driveLib.flatMap(f => f.tree ? f.tree.groups.flatMap(g => g.songs) : []); }
+
+async function driveLoadTags() {
+  if (driveTagsBusy) return false;
+  const need = [...new Set(driveAllSongs().filter(c => !(c.fid in driveTagCache)).map(c => c.fid))];
+  if (!need.length) return false;
+  driveTagsBusy = true;
+  const info = $('drivetagsinfo'); if (info) info.innerHTML = '<span class="spin"></span> Reading artists from the songs…';
+  const batches = []; for (let i = 0; i < need.length; i += 20) batches.push(need.slice(i, i + 20));
+  let next = 0;
+  await Promise.all([0, 1, 2].map(async () => {
+    while (next < batches.length) {
+      const ids = batches[next++];
+      try {
+        const d = await (await fetch(`${RELAY_BASE}/dtags?ids=${ids.join(',')}`)).json();
+        ids.forEach(id => { driveTagCache[id] = d[id] || {}; });
+      } catch (e) { /* try again next time */ }
+    }
+  }));
+  try { localStorage.setItem(DRIVE_TAG_KEY, JSON.stringify(driveTagCache)); } catch (e) {}
+  driveTagsBusy = false;
+  if (info) info.textContent = '';
+  return true;
+}
+
+function driveArtists() {                       // artist -> { name, songs: [{ c, group }] }
+  const map = new Map();
+  driveLib.forEach(f => f.tree && f.tree.groups.forEach(g => g.songs.forEach(c => {
+    const name = (c.tagArtist || '').trim(); if (!name) return;
+    if (!map.has(name)) map.set(name, { name, songs: [], albums: new Set() });
+    const a = map.get(name); a.songs.push(c); a.albums.add(c.tagAlbum || g.name);
+  })));
+  return [...map.values()].sort((a, b) => b.songs.length - a.songs.length);
+}
 
 async function driveFolderList() {
   const office = (await driveOfficeFolders()).map(f => ({ ...f, mine: false }));
@@ -1214,15 +1279,22 @@ async function driveRender() {
     try { const tree = await driveLoad(f.id); return { ...f, name: f.name || tree.name || 'Drive folder', tree }; }
     catch (e) { return { ...f, error: true }; }
   }));
-  const songs = driveLib.reduce((n, f) => n + (f.tree ? f.tree.groups.reduce((m, g) => m + g.songs.length, 0) : 0), 0);
+  driveAllSongs().forEach(driveApplyTags);
+  const songs = driveAllSongs().length;
   const albums = driveLib.reduce((n, f) => n + (f.tree ? f.tree.groups.length : 0), 0);
-  $('driveinfo').textContent = `${driveLib.length} folder${driveLib.length > 1 ? 's' : ''} · ${albums} album${albums === 1 ? '' : 's'} · ${songs} songs`;
+  const artists = driveArtists().length;
+  $('driveinfo').textContent = `${albums} album${albums === 1 ? '' : 's'} · ${artists ? artists + ' artists · ' : ''}${songs} songs`;
 
   body.innerHTML = '';
+  const tagInfo = Object.assign(document.createElement('div'), { id: 'drivetagsinfo', className: 'dv-taginfo' });
   if (driveQ) driveSearchView(body);
   else if (driveView.type === 'album' && driveAlbumOf(driveView)) driveAlbumView(body, driveView);
+  else if (driveView.type === 'artist' && driveArtists().some(a => a.name === driveView.name)) driveArtistView(body, driveView.name);
   else { driveView = { type: 'home' }; driveHomeView(body); }
+  body.prepend(tagInfo);
   if (lastStatus) render(lastStatus);
+  // read artists/titles/covers for songs we haven't seen yet, then show them
+  driveLoadTags().then(changed => { if (changed) driveRender(); });
 }
 
 function driveAlbumOf(v) {
@@ -1250,24 +1322,47 @@ function driveCrumbs(parts) {                 // parts: [[label, view or null], 
   return nav;
 }
 
-function driveCover(name, big) {
-  const c = document.createElement('div'); c.className = 'dv-cover' + (big ? ' big' : '');
+// cover: the song's own picture when it has one, otherwise a colored square with a note
+function driveCover(name, songs, cls = '') {
+  const c = document.createElement('div'); c.className = 'dv-cover ' + cls;
   c.style.background = gradientFor(name || 'album');
   c.innerHTML = '<span class="dv-note">♫</span>';
+  const withArt = (songs || []).find(s => driveTagCache[s.fid] && driveTagCache[s.fid].art);
+  if (withArt) {
+    const img = new Image(); img.loading = 'lazy'; img.alt = ''; img.src = driveArt(withArt.fid);
+    img.onload = () => c.classList.add('has-art');
+    img.onerror = () => img.remove();
+    c.appendChild(img);
+  }
   return c;
 }
 
 function driveCard(folder, idx) {
   const g = folder.tree.groups[idx];
   const card = document.createElement('div'); card.className = 'dv-card';
-  const cover = driveCover(g.name);
+  const cover = driveCover(g.name, g.songs);
   const play = document.createElement('button'); play.className = 'dv-cardplay'; play.title = 'Play album'; play.innerHTML = PLAY_ICON;
   play.onclick = e => { e.stopPropagation(); playAlbum(g.songs, 0, card); };
   cover.appendChild(play);
+  const artists = [...new Set(g.songs.map(s => s.tagArtist).filter(Boolean))];
   const t = document.createElement('div'); t.className = 'dv-ct'; t.dir = 'auto'; t.textContent = g.name;
-  const s = document.createElement('div'); s.className = 'dv-cs'; s.textContent = `${g.songs.length} song${g.songs.length === 1 ? '' : 's'}`;
+  const s = document.createElement('div'); s.className = 'dv-cs'; s.dir = 'auto';
+  s.textContent = artists.length === 1 ? artists[0] : artists.length > 1 ? 'Various artists' : `${g.songs.length} songs`;
   card.append(cover, t, s);
   card.onclick = () => driveGo({ type: 'album', folderId: folder.id, idx });
+  return card;
+}
+
+function driveArtistCard(a) {
+  const card = document.createElement('div'); card.className = 'dv-card dv-artist';
+  const cover = driveCover(a.name, a.songs.map(x => x), 'round');
+  const play = document.createElement('button'); play.className = 'dv-cardplay'; play.title = 'Play all songs'; play.innerHTML = PLAY_ICON;
+  play.onclick = e => { e.stopPropagation(); playAlbum(a.songs, 0, card); };
+  cover.appendChild(play);
+  const t = document.createElement('div'); t.className = 'dv-ct'; t.dir = 'auto'; t.textContent = a.name;
+  const s = document.createElement('div'); s.className = 'dv-cs'; s.textContent = `${a.songs.length} song${a.songs.length === 1 ? '' : 's'}`;
+  card.append(cover, t, s);
+  card.onclick = () => driveGo({ type: 'artist', name: a.name });
   return card;
 }
 
@@ -1289,17 +1384,24 @@ function driveHomeView(body) {
       head.appendChild(rm);
     }
     sec.appendChild(head);
-    if (f.error) {
-      sec.insertAdjacentHTML('beforeend', '<div class="dv-empty">Could not open this folder. Is it shared as "Anyone with the link"?</div>');
-    } else if (!f.tree.groups.length) {
-      sec.insertAdjacentHTML('beforeend', '<div class="dv-empty">No audio files in this folder yet.</div>');
-    } else {
+    if (f.error) sec.insertAdjacentHTML('beforeend', '<div class="dv-empty">Could not open this folder. Is it shared as "Anyone with the link"?</div>');
+    else if (!f.tree.groups.length) sec.insertAdjacentHTML('beforeend', '<div class="dv-empty">No audio files in this folder yet.</div>');
+    else {
       const grid = document.createElement('div'); grid.className = 'dv-grid';
       f.tree.groups.forEach((g, i) => grid.appendChild(driveCard(f, i)));
       sec.appendChild(grid);
     }
     body.appendChild(sec);
   });
+  const artists = driveArtists();
+  if (artists.length) {
+    const sec = document.createElement('div'); sec.className = 'dv-folder';
+    sec.innerHTML = '<div class="dv-fhead"><span class="dv-ficon">🎤</span><h3>Artists</h3></div>';
+    const grid = document.createElement('div'); grid.className = 'dv-grid';
+    artists.forEach(a => grid.appendChild(driveArtistCard(a)));
+    sec.appendChild(grid);
+    body.appendChild(sec);
+  }
 }
 
 function shuffled(list) {
@@ -1308,67 +1410,95 @@ function shuffled(list) {
   return a;
 }
 
-function driveTrack(s, i, onPlay, albumName) {
+// one track row: # · title · (artist or album) · play
+function driveTrack(s, i, onPlay, third) {
   const row = document.createElement('div'); row.className = 'dv-tr ozrec'; row.dataset.url = s.url;
   row.innerHTML = `<span class="dv-num"><span class="n"></span><span class="eq"><i></i><i></i><i></i></span></span>
     <span class="dv-tt" dir="auto"></span><span class="dv-al" dir="auto"></span>
     <button class="dv-tplay ozplay small" title="Play on the speaker">${PLAY_ICON}</button>`;
   row.querySelector('.n').textContent = String(i + 1);
   row.querySelector('.dv-tt').textContent = s.name.replace(/^\d{1,3}[\s._-]+/, '');   // "01 Song" -> "Song"
-  row.querySelector('.dv-al').textContent = albumName || '';
+  row.querySelector('.dv-al').textContent = third || '';
   row.onclick = () => onPlay(row);
   return row;
 }
 
-function driveAlbumView(body, v) {
-  const { folder, album } = driveAlbumOf(v);
-  body.appendChild(driveCrumbs([['Google Drive', { type: 'home' }], [folder.name, { type: 'home' }], [album.name, null]]));
+function driveTrackList(head3, rows) {
+  const list = document.createElement('div'); list.className = 'dv-tracks';
+  list.innerHTML = `<div class="dv-th"><span>#</span><span>Title</span><span>${head3}</span><span></span></div>`;
+  rows.forEach(r => list.appendChild(r));
+  return list;
+}
+
+function driveHeader(kindLabel, title, meta, coverEl, songs) {
   const head = document.createElement('div'); head.className = 'dv-ahead';
   const info = document.createElement('div'); info.className = 'dv-ainfo';
-  info.innerHTML = '<div class="dv-kind">Album</div><h2 dir="auto"></h2><div class="dv-meta" dir="auto"></div><div class="dv-actions"></div>';
-  info.querySelector('h2').textContent = album.name;
-  info.querySelector('.dv-meta').textContent = `${folder.name} · ${album.songs.length} song${album.songs.length === 1 ? '' : 's'}`;
+  info.innerHTML = '<div class="dv-kind"></div><h2 dir="auto"></h2><div class="dv-meta" dir="auto"></div><div class="dv-actions"></div>';
+  info.querySelector('.dv-kind').textContent = kindLabel;
+  info.querySelector('h2').textContent = title;
+  info.querySelector('.dv-meta').textContent = meta;
   const play = document.createElement('button'); play.className = 'driveall'; play.innerHTML = `${PLAY_ICON}<span>Play</span>`;
-  play.onclick = () => playAlbum(album.songs, 0, play);
+  play.onclick = () => playAlbum(songs, 0, play);
   const shuf = document.createElement('button'); shuf.className = 'dv-shuffle'; shuf.innerHTML = '<span>⤮</span> Shuffle';
-  shuf.onclick = () => playAlbum(shuffled(album.songs), 0, shuf);
+  shuf.onclick = () => playAlbum(shuffled(songs), 0, shuf);
   info.querySelector('.dv-actions').append(play, shuf);
-  head.append(driveCover(album.name, true), info);
-  body.appendChild(head);
+  head.append(coverEl, info);
+  return head;
+}
 
-  const list = document.createElement('div'); list.className = 'dv-tracks';
-  list.innerHTML = '<div class="dv-th"><span>#</span><span>Title</span><span></span><span></span></div>';
-  album.songs.forEach((s, i) => list.appendChild(driveTrack(s, i, row => playAlbum(album.songs, i, row))));
-  body.appendChild(list);
+function driveAlbumView(body, v) {
+  const { folder, album } = driveAlbumOf(v);
+  const artists = [...new Set(album.songs.map(s => s.tagArtist).filter(Boolean))];
+  body.appendChild(driveCrumbs([['Google Drive', { type: 'home' }], [folder.name, { type: 'home' }], [album.name, null]]));
+  const who = artists.length === 1 ? artists[0] : artists.length > 1 ? 'Various artists' : folder.name;
+  body.appendChild(driveHeader('Album', album.name, `${who} · ${album.songs.length} song${album.songs.length === 1 ? '' : 's'}`,
+    driveCover(album.name, album.songs, 'big'), album.songs));
+  body.appendChild(driveTrackList('Artist', album.songs.map((s, i) => {
+    const row = driveTrack(s, i, r => playAlbum(album.songs, i, r), s.tagArtist);
+    if (s.tagArtist) { const a = row.querySelector('.dv-al'); a.classList.add('link'); a.onclick = e => { e.stopPropagation(); driveGo({ type: 'artist', name: s.tagArtist }); }; }
+    return row;
+  })));
+}
+
+function driveArtistView(body, name) {
+  const a = driveArtists().find(x => x.name === name);
+  body.appendChild(driveCrumbs([['Google Drive', { type: 'home' }], ['Artists', { type: 'home' }], [a.name, null]]));
+  body.appendChild(driveHeader('Artist', a.name, `${a.songs.length} song${a.songs.length === 1 ? '' : 's'} · ${a.albums.size} album${a.albums.size === 1 ? '' : 's'}`,
+    driveCover(a.name, a.songs, 'big round'), a.songs));
+  body.appendChild(driveTrackList('Album', a.songs.map((s, i) => driveTrack(s, i, r => playAlbum(a.songs, i, r), s.tagAlbum || s.album))));
 }
 
 function driveSearchView(body) {
-  const q = ozNorm(driveQ), words = q.split(' ').filter(Boolean);
+  const words = ozNorm(driveQ).split(' ').filter(Boolean);
   const hit = text => { const k = ozNorm(text); return words.every(w => k.includes(w)); };
   body.appendChild(driveCrumbs([['Google Drive', { type: 'home' }], [`Search: "${driveQ}"`, null]]));
 
   const albumHits = [], songHits = [];
   driveLib.filter(f => f.tree).forEach(f => f.tree.groups.forEach((g, idx) => {
-    if (hit(g.name + ' ' + f.name)) albumHits.push({ f, idx });
-    g.songs.forEach((s, i) => { if (hit(s.name + ' ' + g.name + ' ' + f.name)) songHits.push({ s, i, g }); });
+    const albumArtists = g.songs.map(s => s.tagArtist).join(' ');
+    if (hit(g.name + ' ' + f.name + ' ' + albumArtists)) albumHits.push({ f, idx });
+    g.songs.forEach((s, i) => { if (hit([s.name, s.tagArtist, s.tagAlbum, g.name].join(' '))) songHits.push({ s, i, g }); });
   }));
+  const artistHits = driveArtists().filter(a => hit(a.name));
 
-  if (!albumHits.length && !songHits.length) {
-    body.insertAdjacentHTML('beforeend', '<div class="dv-empty">Nothing found. Try part of a song or album name.</div>');
+  if (!albumHits.length && !songHits.length && !artistHits.length) {
+    body.insertAdjacentHTML('beforeend', '<div class="dv-empty">Nothing found. Try part of a song, album or artist name.</div>');
     return;
   }
+  const section = (title, el) => { body.insertAdjacentHTML('beforeend', `<h3 class="dv-h">${title}</h3>`); body.appendChild(el); };
+  if (artistHits.length) {
+    const grid = document.createElement('div'); grid.className = 'dv-grid';
+    artistHits.slice(0, 12).forEach(a => grid.appendChild(driveArtistCard(a)));
+    section(`Artists (${artistHits.length})`, grid);
+  }
   if (albumHits.length) {
-    body.insertAdjacentHTML('beforeend', `<h3 class="dv-h">Albums (${albumHits.length})</h3>`);
     const grid = document.createElement('div'); grid.className = 'dv-grid';
     albumHits.slice(0, 24).forEach(a => grid.appendChild(driveCard(a.f, a.idx)));
-    body.appendChild(grid);
+    section(`Albums (${albumHits.length})`, grid);
   }
   if (songHits.length) {
-    body.insertAdjacentHTML('beforeend', `<h3 class="dv-h">Songs (${songHits.length})</h3>`);
-    const list = document.createElement('div'); list.className = 'dv-tracks with-album';
-    list.innerHTML = '<div class="dv-th"><span>#</span><span>Title</span><span>Album</span><span></span></div>';
-    songHits.slice(0, 200).forEach((h, n) => list.appendChild(driveTrack(h.s, n, row => playAlbum(h.g.songs, h.i, row), h.g.name)));
-    body.appendChild(list);
+    section(`Songs (${songHits.length})`, driveTrackList('Artist', songHits.slice(0, 200).map((h, n) =>
+      driveTrack(h.s, n, r => playAlbum(h.g.songs, h.i, r), h.s.tagArtist || h.g.name))));
   }
 }
 
@@ -1699,7 +1829,8 @@ function paintSidePanels(p) {
     const md = (it.media && it.media.metadata) || {};
     const row = document.createElement('div'); row.className = 'qitem';
     row.innerHTML = '<div class="qart"></div><div class="qtx"><div class="qt" dir="auto"></div><div class="qs" dir="auto"></div></div><div class="qtime"></div>';
-    row.querySelector('.qart').style.background = gradientFor(md.albumName || md.artist || md.title || 'q');
+    const qimg = md.images && md.images[0] && md.images[0].url;
+    row.querySelector('.qart').style.background = qimg ? `#ccc url("${qimg}") center / cover no-repeat` : gradientFor(md.albumName || md.artist || md.title || 'q');
     row.querySelector('.qt').textContent = (md.title || `Song ${n + 1}`).replace(/^\d{1,3}[\s._-]+/, '');
     row.querySelector('.qs').textContent = md.artist || '';
     row.querySelector('.qtime').textContent = it.media && it.media.duration ? fmtTime(it.media.duration) : '';
