@@ -142,7 +142,7 @@ const authError = msg => Object.assign(new Error(msg), { status: 401 });
 export class ZingStore {
   constructor(state) { this.state = state; }
   async fetch(request) {
-    const { op, value } = await request.zjson();
+    const { op, value } = await request.json();
     if (op === "put") await this.state.storage.put("login", value);
     else if (op === "delete") await this.state.storage.delete("login");
     const out = op === "get" ? (await this.state.storage.get("login")) ?? null : null;
@@ -154,7 +154,7 @@ async function zingStore(env, op, value) {
   if (!env.ZING_STORE) throw Object.assign(new Error("relay has no ZING_STORE storage set up"), { status: 500 });
   const stub = env.ZING_STORE.get(env.ZING_STORE.idFromName("office"));
   const r = await stub.fetch("https://store/", { method: "POST", body: JSON.stringify({ op, value }) });
-  return (await r.zjson()).value;
+  return (await r.json()).value;
 }
 
 let zRec = null, zRecAt = 0;   // the login record, remembered for 30 s so audio requests don't each hit storage
@@ -178,7 +178,7 @@ async function zingAuth(env, force = false) {
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: "grant_type=refresh_token&refresh_token=" + encodeURIComponent(rec.refresh),
   });
-  const j = await r.zjson().catch(() => ({}));
+  const j = await r.json().catch(() => ({}));
   if (!r.ok || !j.id_token) throw authError("the Zing login expired, sign in again");
   zTok = j.id_token; zTokExp = Date.now() + (+j.expires_in || 3600) * 1000; zTokFor = rec.refresh;
   if (j.refresh_token && j.refresh_token !== rec.refresh) {
@@ -197,7 +197,7 @@ async function zingGql(env, query, variables) {
       body: JSON.stringify({ query, variables }),
     });
     if ((r.status === 401 || r.status === 403) && attempt === 0) continue;   // token went stale: refresh once
-    const j = await r.zjson();
+    const j = await r.json();
     if (j.errors && !j.data) throw new Error(j.errors[0].message);
     return j.data;
   }
@@ -221,14 +221,14 @@ async function zingRoute(request, url, env) {
       return zjson({ signedIn: !!rec, email: rec ? rec.email : null });
     }
     if (path === "/zing/login" && request.method === "POST") {
-      const b = await request.zjson().catch(() => ({}));
+      const b = await request.json().catch(() => ({}));
       const email = String(b.email || "").trim(), password = String(b.password || "");
       if (!email || !password) return zjson({ error: "enter the email and password" }, 400);
       const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${ZING_FIREBASE_KEY}`, {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ email, password, returnSecureToken: true }),
       });
-      const j = await r.zjson().catch(() => ({}));
+      const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.refreshToken) return zjson({ error: loginError(j.error && j.error.message || "") }, 401);
       await zingSaveRecord(env, { email, refresh: j.refreshToken });   // the password is NOT kept
       zTok = j.idToken; zTokExp = Date.now() + (+j.expiresIn || 3600) * 1000; zTokFor = j.refreshToken;
