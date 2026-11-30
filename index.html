@@ -137,7 +137,7 @@
   .ozbar input { flex: 1 1 260px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px;
     background: var(--soft); color: var(--ink); font: inherit; font-size: 16px; }
   .ozinfo { color: var(--muted); font-size: 13px; }
-  .ozlist { display: grid; gap: 6px; }
+  .ozlist { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .ozrow { border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
   .ozhead { display: flex; align-items: center; gap: 12px; padding: 10px 12px; cursor: pointer; }
   .ozhead:hover { background: var(--soft); border-radius: 10px; }
@@ -415,7 +415,7 @@ function paintBar() {
   const sg = song && ch && song.url === ch.url && song.title ? song : null;
   $('title').textContent = sg ? sg.title : ch ? ch.name : (s.app ? (s.title || s.app) : 'גארנישט שפילט');
   $('artist').textContent = sg ? [sg.artist, sg.album].filter(Boolean).join(' · ') : (ch && ch.artist) || '';
-  $('sub').textContent = ch ? [ch.custom === 'oitzer' ? 'אוצר הניגונים' : ch.name, s.by ? `אנגעהויבן דורך ${s.by}` : null].filter(Boolean).join(' · ')
+  $('sub').textContent = ch ? [ch.custom === 'oitzer' ? 'אוצר הניגונים' : ch.custom === 'zing' ? 'Zing' : ch.name, s.by ? `אנגעהויבן דורך ${s.by}` : null].filter(Boolean).join(' · ')
                             : !s.connected ? 'קלויבט א סטרים, אדער דריקט דעם Cast קנעפל צו פארבינדן'
                             : (s.device ? `פארבונדן צו ${s.device}` : 'פארבונדן');
   setThumb(ch);
@@ -434,7 +434,7 @@ function render(s) {
     $('voln').textContent = s.volume;
   }
   document.querySelectorAll('.card').forEach(c => c.classList.toggle('on', c.dataset.url === current));
-  document.querySelectorAll('.ozrec').forEach(e => e.classList.toggle('on', e.dataset.url === current));
+  document.querySelectorAll('.ozrec, .zrow').forEach(e => e.classList.toggle('on', e.dataset.url === current));
 }
 
 async function play(card) { return playEntry(byUrl[card.dataset.url], card); }
@@ -447,7 +447,7 @@ async function playEntry(c, el) {
     const session = await ensureSession();
     const mi = new chrome.cast.media.MediaInfo(c.url, contentTypeFor(c.url));
     // a recording has a start and an end; a station runs forever
-    mi.streamType = c.custom === 'oitzer' ? chrome.cast.media.StreamType.BUFFERED : chrome.cast.media.StreamType.LIVE;
+    mi.streamType = (c.custom === 'oitzer' || c.custom === 'zing') ? chrome.cast.media.StreamType.BUFFERED : chrome.cast.media.StreamType.LIVE;
     const md = new chrome.cast.media.MusicTrackMediaMetadata();
     md.title = c.name; md.artist = c.artist || (c.custom ? '' : 'Yiddish24');
     mi.metadata = md;
@@ -481,6 +481,7 @@ function applyFilter() {
   const q = $('q').value.trim();
   document.querySelectorAll('section').forEach(sec => {
     if (sec.id === 'ozsec') { sec.hidden = tab !== 'oitzer'; return; }   // has its own search
+    if (sec.id === 'zsec') { sec.hidden = tab !== 'zing'; return; }      // has its own search
     const tabOk = tab === 'all' || sec.dataset.group === tab;
     let any = false;
     sec.querySelectorAll('.card').forEach(c => { const hit = tabOk && (!q || c.dataset.name.includes(q)); c.hidden = !hit; any ||= hit; });
@@ -730,6 +731,44 @@ async function ozNigun(body, s) {
   body.appendChild(page);
 }
 
+// ---- Zing (zingmusic.app): search its catalog and play tracks through the relay ----
+// The relay holds the office's Zing login (as Cloudflare secrets) and streams the audio to the speaker.
+const ZING_RELAY = 'https://oitzer-relay.4251306.workers.dev/zing/';
+let zTimer = null, zSeq = 0;
+
+async function zingSearch(q) {
+  const seq = ++zSeq, body = $('zbody'), info = $('zinfo');
+  if (!q) { body.innerHTML = ''; info.textContent = 'זוכט א ליד, קינסטלער אדער ניגון'; return; }
+  info.textContent = 'זוכט…';
+  let data;
+  try {
+    const r = await fetch(ZING_RELAY + 'search?q=' + encodeURIComponent(q));
+    data = await r.json();
+    if (!r.ok) throw new Error(data.error || r.status);
+  } catch (e) { if (seq === zSeq) info.textContent = 'האט נישט געקענט זוכן: ' + e.message; return; }
+  if (seq !== zSeq) return;                       // a newer search is already running
+  body.innerHTML = '';
+  info.textContent = data.tracks.length ? '' : 'גארנישט געטראפן';
+  const box = document.createElement('div'); box.className = 'ozlist';
+  data.tracks.forEach(t => box.appendChild(zingRow(t)));
+  body.appendChild(box);
+  if (lastStatus) render(lastStatus);
+}
+
+function zingRow(t) {
+  const c = { url: `${ZING_RELAY}p/${t.id}.mp3`, name: t.name, artist: t.artist, custom: 'zing', image: t.image };
+  byUrl[c.url] = c;
+  const row = document.createElement('div'); row.className = 'ozrow zrow'; row.dataset.url = c.url;
+  row.innerHTML = `<div class="ozhead"><button class="ozplay" title="שפיל אויפן ספיקער">${PLAY_ICON}</button>
+    <div class="ozmain"><div class="oztitle"></div><div class="ozmeta"></div></div><div class="ozcount"></div></div>`;
+  row.querySelector('.oztitle').textContent = t.name;
+  row.querySelector('.ozmeta').textContent = t.artist;
+  const dur = t.duration ? `${Math.floor(t.duration / 60)}:${String(t.duration % 60).padStart(2, '0')}` : '';
+  row.querySelector('.ozcount').textContent = [t.premium ? 'Z+' : '', dur].filter(Boolean).join(' · ');
+  row.querySelector('.ozhead').onclick = () => (c.url === current ? $('stop').click() : playEntry(c, row));
+  return row;
+}
+
 // ---- my own streams (saved in this Chrome only) ----
 const CUSTOM_KEY = 'officeMusicCustom';
 function loadCustom() { try { return JSON.parse(localStorage.getItem(CUSTOM_KEY) || '[]'); } catch (e) { return []; } }
@@ -837,6 +876,15 @@ $('who').addEventListener('change', myName);
   addTab('all', 'אלעס');
   addTab('mine', 'מיינע');
   addTab('oitzer', 'אוצר הניגונים');
+  addTab('zing', 'Zing');
+  const zs = document.createElement('section'); zs.id = 'zsec'; zs.dataset.group = 'zing'; zs.hidden = true;
+  zs.innerHTML = `<h2>Zing</h2>
+    <div class="ozbar"><input id="zq" placeholder="זוכט א ליד אדער קינסטלער…" autocomplete="off">
+    <span class="ozinfo" id="zinfo">זוכט א ליד, קינסטלער אדער ניגון</span></div>
+    <div id="zbody"></div>
+    <div class="ozinfo" style="margin-top:14px">מוזיק פון <a href="https://zingmusic.app/" target="_blank" rel="noopener">zingmusic.app</a> · Z+ = פרעמיום</div>`;
+  root.appendChild(zs);
+  $('zq').addEventListener('input', () => { clearTimeout(zTimer); zTimer = setTimeout(() => zingSearch($('zq').value.trim()), 350); });
   const oz = document.createElement('section'); oz.id = 'ozsec'; oz.dataset.group = 'oitzer'; oz.hidden = true;
   oz.innerHTML = `<h2>אוצר הניגונים</h2>
     <div class="ozbar"><button class="ozbackbtn" id="ozback" hidden>→ צוריק</button>

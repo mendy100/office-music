@@ -2,13 +2,14 @@
 // The Google speaker is refused when it connects to oitzerhanigunim.org directly,
 // so the office page sends it here instead.
 //
-// Only relays recordings:  /r/<file name>  ->  https://api.oitzerhanigunim.org/api/files/recordings/<file name>
+// Oitzer: only relays recordings:  /r/<file name>  ->  https://api.oitzerhanigunim.org/api/files/recordings/<file name>
+// Zing:   /zing/search and /zing/p/<trackId>  (see the Zing section below).
 // Anything else is refused, so this can't be used as a general proxy.
 
 const ORIGIN = "https://api.oitzerhanigunim.org/api/files/recordings/";
 
 export default {
-  async fetch(request) {
+  async fetch(request, env) {
     const url = new URL(request.url);
 
     if (request.method === "OPTIONS") {
@@ -20,6 +21,8 @@ export default {
     if (url.pathname === "/" || url.pathname === "/health") {
       return new Response("ok", { headers: cors() });
     }
+    if (url.pathname === "/zing/search") return zingSearch(request, url, env);
+    if (url.pathname.startsWith("/zing/p/")) return zingPlay(request, url, env);
     if (!url.pathname.startsWith("/r/")) {
       return new Response("not found", { status: 404 });
     }
@@ -52,6 +55,123 @@ export default {
     return new Response(upstream.body, { status: upstream.status, headers: out });
   },
 };
+
+// ---- Zing (zingmusic.app) ----
+// The office has a Zing login stored as two Cloudflare secrets (never in this repo):
+//   npx wrangler secret put ZING_EMAIL      npx wrangler secret put ZING_PASSWORD
+// The relay signs in to Zing's Firebase, searches its catalog, and streams a track to the speaker.
+//   /zing/search?q=<words>   -> JSON list of tracks (only callable from the office page)
+//   /zing/p/<trackId>.mp3    -> the audio (the speaker fetches this)
+const ZING_FIREBASE_KEY = "AIzaSyByyRIbRvi6MLOjfWqdv73B88x2QsVkOZA";   // Zing's public web key (it's in their page source)
+const ZING_API = "https://jewishmusic.fm:8443";
+const ZING_HEADERS = {
+  "content-type": "application/json",
+  "x-app-platform": "web", "x-platform": "web",
+  "x-app-version": "4.0.5", "x-app-bundleid": "fm.jewishmusic.web",
+};
+const PAGE_ORIGIN = "https://mendy100.github.io";
+
+let zingToken = null, zingTokenExp = 0, zingSigningIn = null;   // kept while this worker stays warm
+
+async function zingAuth(env, force = false) {
+  if (!force && zingToken && Date.now() < zingTokenExp - 5 * 60 * 1000) return zingToken;
+  if (!env.ZING_EMAIL || !env.ZING_PASSWORD) throw new Error("Zing login is not set up on the relay");
+  zingSigningIn ||= (async () => {
+    const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${ZING_FIREBASE_KEY}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: env.ZING_EMAIL, password: env.ZING_PASSWORD, returnSecureToken: true }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.idToken) throw new Error("Zing sign-in failed: " + (j.error && j.error.message || r.status));
+    zingToken = j.idToken;
+    zingTokenExp = Date.now() + (+j.expiresIn || 3600) * 1000;
+    return zingToken;
+  })().finally(() => { zingSigningIn = null; });
+  return zingSigningIn;
+}
+
+async function zingGql(env, query, variables) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const token = await zingAuth(env, attempt > 0);
+    const r = await fetch(ZING_API + "/graphql", {
+      method: "POST",
+      headers: { ...ZING_HEADERS, authorization: "Bearer " + token },
+      body: JSON.stringify({ query, variables }),
+    });
+    if ((r.status === 401 || r.status === 403) && attempt === 0) continue;   // token went stale: sign in again once
+    const j = await r.json();
+    if (j.errors && !j.data) throw new Error(j.errors[0].message);
+    return j.data;
+  }
+}
+
+async function zingSearch(request, url, env) {
+  // The page is the only intended caller. (A browser always sends Origin; this isn't a lock, just a deterrent.)
+  const origin = request.headers.get("Origin");
+  if (origin && origin !== PAGE_ORIGIN && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
+    return json({ error: "forbidden" }, 403);
+  }
+  const q = (url.searchParams.get("q") || "").trim().slice(0, 100);
+  if (!q) return json({ tracks: [] });
+  try {
+    const s = await zingGql(env,
+      "query($input:SearchInput!){search(input:$input){hits{id}}}",
+      { input: { term: q, tab: "TRACKS", size: 25 } });
+    const ids = s.search.hits.map(h => +h.id).filter(Boolean);
+    if (!ids.length) return json({ tracks: [] });
+    const t = await zingGql(env,
+      "query($ids:[Int!]){tracks(where:{id:{in:$ids}}){id enName heName duration album{premium images{cdnSmall}} artists{enName heName}}}",
+      { ids });
+    const byId = new Map(t.tracks.map(x => [x.id, x]));
+    const tracks = ids.map(id => byId.get(id)).filter(Boolean).map(x => ({
+      id: x.id,
+      name: x.enName || x.heName || "",
+      heName: x.heName || "",
+      artist: (x.artists || []).map(a => a.enName || a.heName).filter(Boolean).join(", "),
+      duration: Math.round(x.duration || 0),
+      premium: !!(x.album && x.album.premium),
+      image: x.album && x.album.images && x.album.images.cdnSmall || null,
+    }));
+    return json({ tracks });
+  } catch (e) {
+    return json({ error: String(e.message || e) }, 502);
+  }
+}
+
+async function zingPlay(request, url, env) {
+  const m = /^\/zing\/p\/(\d{1,9})(\.mp3)?$/.exec(url.pathname);
+  if (!m) return new Response("bad track id", { status: 400 });
+  const range = request.headers.get("Range");
+  try {
+    let upstream;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const token = await zingAuth(env, attempt > 0);
+      const headers = new Headers({ "User-Agent": "Mozilla/5.0" });
+      if (range) headers.set("Range", range);
+      // audio-file answers with a redirect to a signed download link; fetch follows it for us
+      upstream = await fetch(`${ZING_API}/api/audio-file?trackId=${m[1]}&appVersion=4.0.5&token=${encodeURIComponent(token)}`,
+        { method: request.method, headers, redirect: "follow" });
+      if (upstream.status !== 401 && upstream.status !== 403) break;
+    }
+    if (!upstream.ok && upstream.status !== 206) return new Response("zing said " + upstream.status, { status: upstream.status === 403 ? 403 : 502, headers: cors() });
+    const out = cors();
+    for (const h of ["Content-Type", "Content-Length", "Content-Range", "Accept-Ranges", "Last-Modified", "ETag"]) {
+      const v = upstream.headers.get(h);
+      if (v) out.set(h, v);
+    }
+    if (!out.has("Accept-Ranges")) out.set("Accept-Ranges", "bytes");
+    out.set("Cache-Control", "no-store");
+    return new Response(upstream.body, { status: upstream.status, headers: out });
+  } catch (e) {
+    return new Response(String(e.message || e), { status: 502, headers: cors() });
+  }
+}
+
+function json(obj, status = 200) {
+  const h = cors(); h.set("Content-Type", "application/json; charset=utf-8");
+  return new Response(JSON.stringify(obj), { status, headers: h });
+}
 
 function cors() {
   return new Headers({
