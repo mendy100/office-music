@@ -177,6 +177,14 @@
   .ozinfo-text { white-space: pre-wrap; line-height: 1.6; max-height: 320px; overflow: auto; padding: 10px 12px;
     background: var(--soft); border-radius: 8px; font-size: 14px; }
   .ozsrc { display: inline-block; margin-top: 12px; font-size: 13px; }
+  .drivealbum { margin-bottom: 14px; }
+  .drivehead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .drivehead .ozh { margin: 4px 0 8px; }
+  .driveall { display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 999px; background: var(--blue);
+    color: #fff; padding: 7px 14px; font: inherit; font-weight: 600; cursor: pointer; flex: none; }
+  .driveall svg { width: 12px; height: 12px; }
+  .driveall .ic-pause { display: none; }
+  .driveall.busy, .ozrec.busy { opacity: .55; }
   .ozrec .ozmeta { flex: 1; }
   .who { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
   .who input { width: 110px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px;
@@ -229,27 +237,28 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<dialog id="adddlg">
+<dialog id="adddlg" dir="ltr">
   <form id="addform">
-    <h3>צולייגן א לייוו סטרים</h3>
-    <label>נאמען
-      <input type="text" id="addname" required maxlength="60" placeholder="למשל: מיין ראדיא">
+    <h3>Add a live stream</h3>
+    <label>Name
+      <input type="text" id="addname" required maxlength="60" placeholder="e.g. My radio" dir="auto">
     </label>
-    <label>לינק פון דעם לייוו סטרים
+    <label>Stream link
       <input type="url" id="addurl" required placeholder="https://...">
     </label>
-    <div class="hint">א דירעקטער אודיא לינק (mp3 / aac / m3u8), נישט א וועבזייטל.</div>
+    <div class="hint">A direct audio link (mp3 / aac / m3u8), not a web page.</div>
+    <div class="hint">Google Drive links work too: share the audio file as "Anyone with the link" and paste its link.</div>
     <div class="iconrow">
       <div class="iconprev" id="addprev"></div>
-      <label>בילד (אויפלאדן)
+      <label>Picture (upload)
         <input type="file" id="addicon" accept="image/*">
       </label>
     </div>
     <div class="actions">
-      <button class="ok" type="submit" id="addok">צולייגן</button>
-      <button class="cancel" type="button" id="addcancel">אנולירן</button>
+      <button class="ok" type="submit" id="addok">Add</button>
+      <button class="cancel" type="button" id="addcancel">Cancel</button>
     </div>
-    <div class="hint">ווערט געהאלטן נאר אין דיין Chrome.</div>
+    <div class="hint">Saved only in this Chrome.</div>
   </form>
 </dialog>
 
@@ -415,7 +424,7 @@ function paintBar() {
   const sg = song && ch && song.url === ch.url && song.title ? song : null;
   $('title').textContent = sg ? sg.title : ch ? ch.name : (s.app ? (s.title || s.app) : 'גארנישט שפילט');
   $('artist').textContent = sg ? [sg.artist, sg.album].filter(Boolean).join(' · ') : (ch && ch.artist) || '';
-  $('sub').textContent = ch ? [ch.custom === 'oitzer' ? 'אוצר הניגונים' : ch.name, s.by ? `אנגעהויבן דורך ${s.by}` : null].filter(Boolean).join(' · ')
+  $('sub').textContent = ch ? [ch.custom === 'oitzer' ? 'אוצר הניגונים' : ch.custom === 'drive' ? 'Google Drive' : ch.name, s.by ? `אנגעהויבן דורך ${s.by}` : null].filter(Boolean).join(' · ')
                             : !s.connected ? 'קלויבט א סטרים, אדער דריקט דעם Cast קנעפל צו פארבינדן'
                             : (s.device ? `פארבונדן צו ${s.device}` : 'פארבונדן');
   setThumb(ch);
@@ -447,7 +456,8 @@ async function playEntry(c, el) {
     const session = await ensureSession();
     const mi = new chrome.cast.media.MediaInfo(c.url, contentTypeFor(c.url));
     // a recording has a start and an end; a station runs forever
-    mi.streamType = c.custom === 'oitzer' ? chrome.cast.media.StreamType.BUFFERED : chrome.cast.media.StreamType.LIVE;
+    // a recording or a file has a start and an end; a station runs forever
+    mi.streamType = (c.custom === 'oitzer' || c.file) ? chrome.cast.media.StreamType.BUFFERED : chrome.cast.media.StreamType.LIVE;
     const md = new chrome.cast.media.MusicTrackMediaMetadata();
     md.title = c.name; md.artist = c.artist || (c.custom ? '' : 'Yiddish24');
     mi.metadata = md;
@@ -481,6 +491,7 @@ function applyFilter() {
   const q = $('q').value.trim();
   document.querySelectorAll('section').forEach(sec => {
     if (sec.id === 'ozsec') { sec.hidden = tab !== 'oitzer'; return; }   // has its own search
+    if (sec.id === 'drivesec') { sec.hidden = tab !== 'drive'; return; }
     const tabOk = tab === 'all' || sec.dataset.group === tab;
     let any = false;
     sec.querySelectorAll('.card').forEach(c => { const hit = tabOk && (!q || c.dataset.name.includes(q)); c.hidden = !hit; any ||= hit; });
@@ -521,8 +532,8 @@ function makeCard(c) {
   } else fallback();
   if (c.custom === 'oitzer') { /* never a card */ }
   else if (c.custom) {
-    b.querySelector('.sub').textContent = 'מיין סטרים';
-    const del = document.createElement('span'); del.className = 'del'; del.title = 'אויסמעקן'; del.textContent = '×';
+    b.querySelector('.sub').textContent = 'My stream';
+    const del = document.createElement('span'); del.className = 'del'; del.title = 'Delete'; del.textContent = '×';
     del.onclick = e => { e.stopPropagation(); removeCustom(c.url); };
     pic.appendChild(del);
   }
@@ -730,14 +741,118 @@ async function ozNigun(body, s) {
   body.appendChild(page);
 }
 
+// ---- Google Drive: songs from a shared Drive folder (through our relay, which the speaker accepts) ----
+const RELAY_BASE = 'https://oitzer-relay.mendy-041.workers.dev';
+const DRIVE_FOLDER_ID = '1UThyvwMN1aCpKOyg321SiyKMqos69Rl1';   // the office's shared music folder
+let driveTree = null, driveLoading = null;
+
+const driveSong = (s, album) => {
+  const c = { url: `${RELAY_BASE}/d/${s.id}`, name: s.name.replace(/\.(mp3|m4a|aac|wav|ogg|opus|flac)$/i, ''),
+              artist: album || '', custom: 'drive', file: true, image: null };
+  byUrl[c.url] = c;
+  return c;
+};
+
+function driveLoad() {
+  if (driveTree) return Promise.resolve(driveTree);
+  if (driveLoading) return driveLoading;
+  $('driveinfo').textContent = 'Loading the Drive folder…';
+  driveLoading = fetch(`${RELAY_BASE}/df/${DRIVE_FOLDER_ID}`, { cache: 'no-cache' }).then(r => r.json()).then(d => {
+    if (d.error) throw new Error(d.error);
+    driveTree = {
+      name: d.name,
+      songs: (d.songs || []).map(s => driveSong(s, d.name)),
+      albums: (d.albums || []).map(a => ({ name: a.name, songs: (a.songs || []).map(s => driveSong(s, a.name)) })),
+    };
+    const total = driveTree.songs.length + driveTree.albums.reduce((n, a) => n + a.songs.length, 0);
+    $('driveinfo').textContent = `${total} songs`;
+    return driveTree;
+  }).catch(e => { driveLoading = null; $('driveinfo').textContent = 'Could not load the Drive folder: ' + e.message; throw e; });
+  return driveLoading;
+}
+
+async function driveRender() {
+  let t;
+  try { t = await driveLoad(); } catch (e) { return; }
+  const body = $('drivebody');
+  body.innerHTML = '';
+  const groups = [...(t.songs.length ? [{ name: t.name || 'Songs', songs: t.songs }] : []), ...t.albums.filter(a => a.songs.length)];
+  if (!groups.length) { body.innerHTML = '<div class="ozinfo">No audio files found in this folder.</div>'; return; }
+  groups.forEach(g => {
+    const box = document.createElement('div'); box.className = 'ozpage drivealbum';
+    const head = document.createElement('div'); head.className = 'drivehead';
+    const h = document.createElement('h3'); h.className = 'ozh'; h.dir = 'auto'; h.textContent = `${g.name} (${g.songs.length})`;
+    const all = document.createElement('button'); all.className = 'driveall'; all.innerHTML = `${PLAY_ICON}<span>Play album</span>`;
+    all.onclick = () => playAlbum(g.songs, 0, all);
+    head.append(h, all);
+    const list = document.createElement('div'); list.className = 'ozrecs page';
+    g.songs.forEach((s, i) => {
+      const el = document.createElement('div'); el.className = 'ozrec'; el.dataset.url = s.url;
+      el.innerHTML = `<button class="ozplay small" title="Play on the speaker">${PLAY_ICON}</button><span class="ozmeta" dir="auto"></span>`;
+      el.querySelector('.ozmeta').textContent = s.name;
+      el.onclick = () => playAlbum(g.songs, i, el);   // play from this song to the end of the album
+      list.appendChild(el);
+    });
+    box.append(head, list);
+    body.appendChild(box);
+  });
+  if (lastStatus) render(lastStatus);
+}
+
+// Play a list of songs in order on the speaker (a Cast queue), starting at `start`.
+async function playAlbum(songs, start, el) {
+  if (!ctx) return toast('Cast is not ready yet, try again');
+  if (el) el.classList.add('busy');
+  try {
+    const session = await ensureSession();
+    const by = myName();
+    const items = songs.map(c => {
+      const mi = new chrome.cast.media.MediaInfo(c.url, 'audio/mpeg');
+      mi.streamType = chrome.cast.media.StreamType.BUFFERED;
+      const md = new chrome.cast.media.MusicTrackMediaMetadata();
+      md.title = c.name; md.artist = c.artist;
+      mi.metadata = md;
+      mi.customData = { by };
+      const it = new chrome.cast.media.QueueItem(mi);
+      it.autoplay = true;
+      return it;
+    });
+    const req = new chrome.cast.media.QueueLoadRequest(items);
+    req.startIndex = start;
+    req.repeatMode = chrome.cast.media.RepeatMode.OFF;
+    await new Promise((ok, fail) => session.getSessionObj().queueLoad(req, ok, fail));
+    stoppedText = null;
+    justPlayed = { url: songs[start].url, by, at: Date.now() };
+    hookSession();
+    toast('Playing: ' + songs[start].name);
+  } catch (e) {
+    if (e !== 'cancel' && !(e && e.code === 'cancel')) toast('Could not play: ' + (e && (e.description || e.code) || e));
+  }
+  if (el) el.classList.remove('busy');
+  render(makeStatus());
+}
+
 // ---- my own streams (saved in this Chrome only) ----
 const CUSTOM_KEY = 'officeMusicCustom';
 function loadCustom() { try { return JSON.parse(localStorage.getItem(CUSTOM_KEY) || '[]'); } catch (e) { return []; } }
 function saveCustom(list) {
   try { localStorage.setItem(CUSTOM_KEY, JSON.stringify(list)); return true; }
-  catch (e) { toast('האט נישט געקענט אפהיטן (צו גרויס בילד?)'); return false; }
+  catch (e) { toast('Could not save (picture too big?)'); return false; }
 }
+// Google Drive: a share link opens a web page, so turn it into Drive's direct-download address.
+// Works for files shared as "Anyone with the link".
+function driveDirect(url) {
+  let m = /drive\.google\.com\/file\/d\/([A-Za-z0-9_-]{10,})/.exec(url)
+       || /drive\.google\.com\/(?:open|uc)\?(?:[^#]*&)?id=([A-Za-z0-9_-]{10,})/.exec(url)
+       || /docs\.google\.com\/uc\?(?:[^#]*&)?id=([A-Za-z0-9_-]{10,})/.exec(url)
+       || /drive\.usercontent\.google\.com\/(?:download|u\/\d+\/uc)\?(?:[^#]*&)?id=([A-Za-z0-9_-]{10,})/.exec(url);
+  if (!m) return null;
+  // confirm=t skips Google's "can't scan this large file for viruses" page
+  return `https://oitzer-relay.mendy-041.workers.dev/d/${m[1]}`;
+}
+
 function contentTypeFor(url) {
+  if (url.includes('drive.usercontent.google.com') || url.includes('.workers.dev/d/')) return 'audio/mpeg';
   const u = url.toLowerCase().split('?')[0];
   if (u.endsWith('.m3u8')) return 'application/x-mpegURL';
   if (u.endsWith('.aac')) return 'audio/aac';
@@ -766,14 +881,14 @@ function renderCustom() {
   grid.innerHTML = '';
   loadCustom().forEach(c => { c.custom = true; byUrl[c.url] = c; grid.appendChild(makeCard(c)); });
   const add = document.createElement('button'); add.className = 'card addcard';
-  add.dataset.name = ''; add.innerHTML = '<div class="pic">+</div><div class="name">צולייגן א סטרים</div><div class="sub">לייוו לינק + בילד</div>';
+  add.dataset.name = ''; add.innerHTML = '<div class="pic">+</div><div class="name">Add a stream</div><div class="sub">Live link + picture</div>';
   add.onclick = openAdd; grid.appendChild(add);
   if (lastStatus) render(lastStatus);
   applyFilter();
 }
 function removeCustom(url) {
   const c = byUrl[url];
-  if (!confirm(`אויסמעקן "${c ? c.name : url}"?`)) return;
+  if (!confirm(`Delete "${c ? c.name : url}"?`)) return;
   saveCustom(loadCustom().filter(x => x.url !== url)); delete byUrl[url]; renderCustom();
 }
 function openAdd() {
@@ -783,18 +898,22 @@ function openAdd() {
 $('addicon').addEventListener('change', async e => {
   const f = e.target.files[0]; if (!f) return;
   try { pendingIcon = await shrinkImage(f); $('addprev').style.backgroundImage = `url("${pendingIcon}")`; }
-  catch (err) { pendingIcon = null; toast('דאס בילד האט נישט געארבעט'); }
+  catch (err) { pendingIcon = null; toast('That picture did not work'); }
 });
 $('addcancel').onclick = () => $('adddlg').close();
 $('addform').addEventListener('submit', e => {
   e.preventDefault();
-  const name = $('addname').value.trim(), url = $('addurl').value.trim();
+  const name = $('addname').value.trim();
+  let url = $('addurl').value.trim();
+  const drive = driveDirect(url);
+  if (/drive\.google\.com\/drive\/folders\//.test(url)) { $('adddlg').close(); return toast('That is a Drive folder. Paste the link of a single audio file.'); }
+  if (drive) url = drive;
   $('adddlg').close();
-  if (!name || !/^https?:\/\//i.test(url)) return toast('נאמען און א לינק וואס הייבט אן מיט http');
-  if (byUrl[url] && !byUrl[url].custom) return toast('דער סטרים איז שוין אין דער ליסטע');
+  if (!name || !/^https?:\/\//i.test(url)) return toast('Enter a name and a link that starts with http');
+  if (byUrl[url] && !byUrl[url].custom) return toast('That stream is already in the list');
   const list = loadCustom().filter(x => x.url !== url);
-  list.push({ name, url, image: pendingIcon });
-  if (saveCustom(list)) { renderCustom(); toast('צוגעלייגט: ' + name); }
+  list.push({ name, url, image: pendingIcon, file: !!drive });
+  if (saveCustom(list)) { renderCustom(); toast((drive ? 'Added from Google Drive: ' : 'Added: ') + name); }
 });
 
 $('vol').addEventListener('input', e => { dragging = true; sendVolume(e.target.value); });
@@ -831,12 +950,20 @@ $('who').addEventListener('change', myName);
     t.onclick = () => {
       tab = key; tabs.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === t)); applyFilter();
       if (key === 'oitzer') { if (!ozCurrent) ozShow({ type: 'home' }, false); else ozRender(); }
+      if (key === 'drive') driveRender();
     };
     tabs.appendChild(t);
   };
   addTab('all', 'אלעס');
-  addTab('mine', 'מיינע');
+  addTab('mine', 'My streams');
   addTab('oitzer', 'אוצר הניגונים');
+  addTab('drive', 'Google Drive');
+  const dv = document.createElement('section'); dv.id = 'drivesec'; dv.dataset.group = 'drive'; dv.hidden = true; dv.dir = 'ltr';
+  dv.innerHTML = `<h2>Google Drive</h2>
+    <div class="ozbar"><span class="ozinfo" id="driveinfo"></span></div>
+    <div id="drivebody"></div>
+    <div class="ozinfo" style="margin-top:14px">Songs from the office's shared Google Drive folder. To add songs, put audio files in that folder (or a sub-folder for an album).</div>`;
+  root.appendChild(dv);
   const oz = document.createElement('section'); oz.id = 'ozsec'; oz.dataset.group = 'oitzer'; oz.hidden = true;
   oz.innerHTML = `<h2>אוצר הניגונים</h2>
     <div class="ozbar"><button class="ozbackbtn" id="ozback" hidden>→ צוריק</button>
@@ -857,7 +984,7 @@ $('who').addEventListener('change', myName);
   $('ozback').onclick = ozBack;
   $('ozhome').onclick = () => { $('ozq').value = ''; ozStack = []; ozShow({ type: 'home' }, false); };
   const my = document.createElement('section'); my.id = 'mysec'; my.dataset.group = 'mine';
-  my.innerHTML = '<h2>מיינע סטרימס</h2><div class="grid"></div>';
+  my.innerHTML = '<h2>My streams</h2><div class="grid"></div>';
   root.appendChild(my);
   renderCustom();
   groups.forEach(g => {

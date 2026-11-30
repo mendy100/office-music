@@ -33,18 +33,24 @@ but can't play anything.
 - **אוצר הניגונים**: browses oitzerhanigunim.org using its public API (`https://api.oitzerhanigunim.org/api/...`):
   `song-index` (all niggunim), `song-detail/{id}` (info), `nigun-recordings/{id}` (recordings).
 
+- **Google Drive**: songs from the office's shared Drive folder (`DRIVE_FOLDER_ID` in `index.html`).
+  Each sub-folder shows as an album with a **Play album** button (a Cast queue). To add songs, drop audio
+  files into that folder. The folder must be shared as "Anyone with the link".
+  Single Drive file links can also be added in **My streams**.
+
 ### Why the relay exists
 
-oitzerhanigunim.org's Cloudflare protection **refuses requests that come straight from the speaker**,
-while the same MP3 plays fine when anything else fetches it. The relay fetches the recording and passes it on:
+The speaker is **refused when it fetches some audio directly**: oitzerhanigunim.org (Cloudflare protection)
+and Google Drive. The same files play fine when anything else fetches them, so the relay fetches and passes them on:
 
 ```
-https://oitzer-relay.mendy-041.workers.dev/r/<file name>
-  -> https://api.oitzerhanigunim.org/api/files/recordings/<file name>
+https://oitzer-relay.mendy-041.workers.dev/r/<file name>   -> Oitzer HaNigunim recording
+https://oitzer-relay.mendy-041.workers.dev/d/<file id>     -> Google Drive audio file (shared "Anyone with the link")
+https://oitzer-relay.mendy-041.workers.dev/df/<folder id>  -> JSON list of a shared Drive folder (songs + albums)
 ```
 
-It only relays that one folder of recordings and refuses anything else, so it can't be used as a general proxy.
-It runs on Cloudflare's free plan (100,000 requests/day).
+It only does these three things and refuses anything else, so it can't be used as a general proxy.
+It runs on Cloudflare's free plan (100,000 requests/day), in the mendy@donorfuse.com Cloudflare account.
 
 ## Making changes
 
