@@ -2,3 +2,5 @@ name = "oitzer-relay"
 main = "src/index.js"
 compatibility_date = "2025-06-01"
 workers_dev = true
+# Cloudflare account: Mendy@donorfuse.com's Account
+account_id = "041b251cf549c5c5848d3ce30719ba8e"

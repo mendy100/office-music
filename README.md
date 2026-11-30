@@ -39,7 +39,7 @@ oitzerhanigunim.org's Cloudflare protection **refuses requests that come straigh
 while the same MP3 plays fine when anything else fetches it. The relay fetches the recording and passes it on:
 
 ```
-https://oitzer-relay.4251306.workers.dev/r/<file name>
+https://oitzer-relay.mendy-041.workers.dev/r/<file name>
   -> https://api.oitzerhanigunim.org/api/files/recordings/<file name>
 ```
 

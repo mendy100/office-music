@@ -533,7 +533,7 @@ function makeCard(c) {
 // ---- אוצר הניגונים (oitzerhanigunim.org): search the site and play its recordings ----
 const OZ_API = 'https://api.oitzerhanigunim.org/api';
 // The site refuses the Google speaker, so recordings go through our small Cloudflare relay.
-const OZ_RELAY = 'https://oitzer-relay.4251306.workers.dev/r/';
+const OZ_RELAY = 'https://oitzer-relay.mendy-041.workers.dev/r/';
 const OZ_FILES = 'https://api.oitzerhanigunim.org/api/files/recordings/';
 const viaRelay = u => u.startsWith(OZ_FILES) ? OZ_RELAY + u.slice(OZ_FILES.length) : u;
 let ozSongs = null, ozLoading = null, ozTimer = null;

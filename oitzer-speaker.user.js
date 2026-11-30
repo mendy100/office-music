@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         אוצר הניגונים → Office speaker
 // @namespace    https://mendy100.github.io/office-music/
-// @version      1.0
+// @version      1.1
 // @description  Play buttons on oitzerhanigunim.org play on the office Google speaker instead of this PC.
 // @match        https://oitzerhanigunim.org/*
 // @match        https://www.oitzerhanigunim.org/*
@@ -16,7 +16,7 @@
   'use strict';
 
   // The site refuses the Google speaker, so recordings go through our small Cloudflare relay.
-  const RELAY = 'https://oitzer-relay.4251306.workers.dev/r/';
+  const RELAY = 'https://oitzer-relay.mendy-041.workers.dev/r/';
   const FILES = /^https:\/\/(?:api\.|www\.)?oitzerhanigunim\.org\/api\/files\/recordings\/([^/?#]+)/;
   const KEY = 'officeSpeakerOn';
 
