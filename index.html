@@ -189,6 +189,67 @@
   .card.busy .play { opacity: 1; transform: translate(-50%, -50%) scale(1); }
   .driveall.busy svg { visibility: hidden; }
 
+  /* ---- Drive library ---- */
+  .dv-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+  .dv-searchbox { flex: 1 1 280px; display: flex; align-items: center; gap: 8px; background: var(--soft); border: 1px solid var(--line);
+    border-radius: 999px; padding: 0 14px; }
+  .dv-searchbox span { color: var(--muted); font-size: 18px; }
+  .dv-searchbox input { flex: 1; border: 0; background: none; color: var(--ink); font: inherit; padding: 10px 0; outline: none; }
+  .dv-crumbs { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 14px 0 6px; font-size: 14px; color: var(--muted); }
+  .dv-crumbs a { color: var(--blue); text-decoration: none; font-weight: 600; }
+  .dv-crumbs a:hover { text-decoration: underline; }
+  .dv-crumbs > span:last-child { color: var(--ink); font-weight: 600; }
+  .dv-folder { margin: 18px 0 30px; }
+  .dv-fhead { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .dv-fhead h3 { margin: 0; font-size: 20px; }
+  .dv-ficon { font-size: 18px; }
+  .dv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 18px; }
+  .dv-card { cursor: pointer; border-radius: 12px; padding: 10px; transition: background .15s; }
+  .dv-card:hover { background: var(--soft); }
+  .dv-cover { position: relative; aspect-ratio: 1; border-radius: 10px; display: grid; place-items: center; box-shadow: 0 4px 14px rgba(0,0,0,.12); }
+  .dv-cover.big { width: 190px; flex: none; }
+  .dv-note { font-size: 54px; color: rgba(255,255,255,.85); text-shadow: 0 2px 10px rgba(0,0,0,.25); }
+  .dv-cover.big .dv-note { font-size: 80px; }
+  .dv-cardplay { position: absolute; right: 10px; bottom: 10px; width: 46px; height: 46px; border-radius: 50%; border: 0; background: var(--blue);
+    color: #fff; display: grid; place-items: center; cursor: pointer; opacity: 0; transform: translateY(6px); transition: .15s;
+    box-shadow: 0 4px 14px rgba(0,0,0,.3); }
+  .dv-cardplay svg { width: 18px; height: 18px; }
+  .dv-cardplay .ic-pause { display: none; }
+  .dv-card:hover .dv-cardplay { opacity: 1; transform: none; }
+  .dv-ct { font-weight: 700; margin-top: 10px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .dv-cs { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .dv-ahead { display: flex; align-items: flex-end; gap: 24px; margin: 14px 0 20px; flex-wrap: wrap; }
+  .dv-ainfo { min-width: 0; flex: 1; }
+  .dv-kind { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .dv-ainfo h2 { margin: 4px 0 6px; font-size: 30px; line-height: 1.15; }
+  .dv-meta { color: var(--muted); font-size: 14px; }
+  .dv-actions { display: flex; gap: 10px; margin-top: 16px; }
+  .dv-actions .driveall { padding: 10px 22px; font-size: 15px; }
+  .dv-shuffle { border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 999px; padding: 9px 18px;
+    font: inherit; font-weight: 600; cursor: pointer; }
+  .dv-shuffle:hover { border-color: var(--blue); color: var(--blue); }
+  .dv-h { font-size: 17px; margin: 18px 0 10px; }
+  .dv-tracks { display: grid; }
+  .dv-th, .dv-tr { display: grid; grid-template-columns: 40px minmax(0, 1fr) 0 40px; align-items: center; gap: 12px; padding: 0 12px; }
+  .with-album .dv-th, .with-album .dv-tr { grid-template-columns: 40px minmax(0, 1.4fr) minmax(0, 1fr) 40px; }
+  .dv-th { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding-bottom: 8px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+  .dv-tr { min-height: 48px; border-radius: 8px; cursor: pointer; font-size: 15px; }
+  .dv-tr:hover { background: var(--soft); }
+  .dv-num { text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .dv-tt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dv-al { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dv-tplay { opacity: 0; }
+  .dv-tr:hover .dv-tplay, .dv-tr.busy .dv-tplay { opacity: 1; }
+  .dv-num .eq { display: none; height: 14px; align-items: flex-end; justify-content: center; gap: 2px; }
+  .dv-num .eq i { width: 3px; background: var(--blue); border-radius: 1px; animation: eq 1s ease-in-out infinite; }
+  .dv-num .eq i:nth-child(2) { animation-delay: -.3s; } .dv-num .eq i:nth-child(3) { animation-delay: -.6s; }
+  @keyframes eq { 0%, 100% { height: 4px; } 50% { height: 14px; } }
+  .dv-tr.on { color: var(--blue); font-weight: 700; }
+  .dv-tr.on .dv-num .n { display: none; }
+  .dv-tr.on .dv-num .eq { display: inline-flex; }
+  .dv-empty { color: var(--muted); padding: 14px 2px; }
+  @media (max-width: 600px) { .dv-cover.big { width: 140px; } .dv-ainfo h2 { font-size: 22px; } .dv-grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; } }
+
   /* my own streams */
   .addcard .pic { border: 2px dashed var(--line); background: var(--soft); display: grid; place-items: center;
     color: var(--blue); font-size: 54px; font-weight: 300; box-shadow: none; }
@@ -363,27 +424,143 @@
   .toast { position: fixed; left: 50%; bottom: 92px; transform: translateX(-50%); background: var(--ink); color: var(--bg);
     padding: 9px 16px; border-radius: 8px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 30; }
   .toast.show { opacity: 1; }
+
+  /* ================= app layout + bold style ================= */
+  :root, :root:not([data-x]) {
+    --bg: #fdf3ea; --soft: #f8e4d6; --ink: #1d1b19; --muted: #6e645c; --line: #1d1b19;
+    --blue: #ef6f52; --blue-soft: #fbd6c9; --player: #fffaf5; --player-ink: #1d1b19; --player-muted: #6e645c; --stop: #d9443b;
+    --card: #f6a38c; --shadow: 4px 4px 0 #1d1b19; --shadow-s: 2px 2px 0 #1d1b19;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #fdf3ea; --soft: #f8e4d6; --ink: #1d1b19; --muted: #6e645c; --line: #1d1b19;
+      --blue: #ef6f52; --player: #fffaf5; --player-ink: #1d1b19; --player-muted: #6e645c; }
+  }
+  html, body { background: var(--bg); color: var(--ink); }
+  body { padding-bottom: 0; overflow: hidden; font-family: "Space Grotesk", "Segoe UI", system-ui, sans-serif; }
+  .app { display: grid; grid-template-columns: 220px minmax(0, 1fr) 300px; grid-template-rows: 64px minmax(0, 1fr);
+    height: calc(100vh - 92px); }
+  body.qclosed .app { grid-template-columns: 220px minmax(0, 1fr) 0; }
+  body.qclosed .qpanel { display: none; }
+  .topbar { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px; padding: 0 18px; border-bottom: 2px solid var(--line); background: var(--bg); }
+  .topbar .brand { color: var(--ink); font-size: 20px; font-weight: 800; white-space: nowrap; }
+  .topbar .brand .badge { background: var(--blue); color: var(--ink); border: 2px solid var(--line); box-shadow: var(--shadow-s); }
+  .topbar .search { flex: 1; width: auto; max-width: 640px; margin: 0 auto; }
+  .topbar .search input { border: 2px solid var(--line); border-radius: 8px; background: #fff; padding: 9px 36px 9px 12px; }
+  .topbar .who { white-space: nowrap; color: var(--muted); }
+  .topbar .who input { border: 2px solid var(--line); border-radius: 8px; background: #fff; }
+  .side { border-right: 2px solid var(--line); overflow-y: auto; padding: 14px 12px; background: var(--bg); }
+  .side .tabs { flex-direction: column; overflow: visible; gap: 4px; padding: 0; }
+  .side .tab { text-align: left; padding: 9px 12px; border-radius: 8px; border: 2px solid transparent; color: var(--ink); font-weight: 600; }
+  .side .tab:hover { background: var(--soft); }
+  .side .tab.on { background: var(--blue); color: var(--ink); border-color: var(--line); box-shadow: var(--shadow-s); }
+  .side .tab::before { display: inline-block; width: 22px; }
+  .side .tab[data-key="all"]::before { content: "⌂"; }
+  .side .tab[data-key="mine"]::before { content: "＋"; }
+  .side .tab[data-key="oitzer"]::before { content: "♪"; }
+  .side .tab[data-key="drive"]::before { content: "▣"; }
+  .side .tab[data-key="zing"]::before { content: "Z"; font-weight: 800; }
+  .sidehead { font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 16px 12px 4px; }
+  #channels { overflow-y: auto; padding: 8px 26px 40px; }
+  #channels h2 { font-size: 30px; font-weight: 800; margin: 22px 0 14px; }
+
+  /* bold cards */
+  .card { background: var(--card); border: 2px solid var(--line); border-radius: 10px; padding: 8px 8px 10px; box-shadow: var(--shadow);
+    transition: transform .12s, box-shadow .12s; }
+  .card:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 var(--line); }
+  .card .pic { border: 2px solid var(--line); border-radius: 6px; box-shadow: none; }
+  .card:hover .pic { transform: none; box-shadow: none; }
+  .card .name { color: var(--ink); font-weight: 800; }
+  .card .sub { color: #5b3a30; }
+  .card.on .pic { outline: none; }
+  .card.on { background: var(--blue); }
+  .addcard { background: var(--bg); }
+  .dv-card { background: var(--card); border: 2px solid var(--line); box-shadow: var(--shadow); }
+  .dv-card:hover { background: var(--card); transform: translate(-2px, -2px); box-shadow: 6px 6px 0 var(--line); }
+  .dv-cover { border: 2px solid var(--line); box-shadow: none; }
+  .dv-cs { color: #5b3a30; }
+  .ozpage, .ozrow, .drivealbum { border: 2px solid var(--line); box-shadow: var(--shadow); border-radius: 10px; background: #fff; }
+  .ozchip { border: 2px solid var(--line); box-shadow: var(--shadow-s); background: #fff; font-weight: 600; }
+  .ozbackbtn, .dv-shuffle, .driveall { border: 2px solid var(--line) !important; box-shadow: var(--shadow-s); border-radius: 8px !important; }
+  .driveall { background: var(--blue); color: var(--ink); }
+  .ozplay, .dv-cardplay { background: var(--blue); color: var(--ink); border: 2px solid var(--line); }
+  .ozbar input, .dv-searchbox { border: 2px solid var(--line) !important; background: #fff !important; border-radius: 8px !important; }
+  .dv-th { border-bottom: 2px solid var(--line); }
+  .dv-tr.on, .ozrec.on { color: #b8412a; }
+
+  /* queue panel */
+  .qpanel { border-left: 2px solid var(--line); overflow-y: auto; padding: 12px; background: var(--bg); display: flex; flex-direction: column; gap: 6px; }
+  .qhead { display: flex; align-items: center; justify-content: space-between; font-weight: 800; font-size: 16px; margin-bottom: 4px; }
+  .qtoggle, .qshow { border: 2px solid var(--line); background: var(--blue); color: var(--ink); border-radius: 8px; box-shadow: var(--shadow-s);
+    cursor: pointer; font: inherit; font-weight: 700; padding: 4px 10px; }
+  .qshow { position: fixed; right: 14px; top: 76px; z-index: 15; }
+  .qlabel { font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-top: 10px; }
+  .qitem { display: flex; align-items: center; gap: 10px; padding: 6px; border: 2px solid var(--line); border-radius: 8px; background: #fff; cursor: pointer; }
+  .qitem:hover { background: var(--soft); }
+  .qitem.cur { background: var(--blue); box-shadow: var(--shadow-s); cursor: default; }
+  .qart { width: 44px; height: 44px; border-radius: 4px; border: 2px solid var(--line); background: #ccc center / cover no-repeat; flex: none; }
+  .qtx { min-width: 0; flex: 1; }
+  .qt { font-weight: 800; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .qs { font-size: 12px; color: #4a3f39; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .qtime { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .qempty { color: var(--muted); font-size: 13px; padding: 6px 2px; }
+
+  /* player bar */
+  .player { background: var(--player); color: var(--player-ink); border-top: 2px solid var(--line); box-shadow: none; }
+  .pline { height: 6px; background: var(--soft); border-bottom: 2px solid var(--line); }
+  .pfill { height: 100%; width: 0; background: var(--blue); transition: width .9s linear; }
+  .pl { min-height: 84px; padding: 6px 0; max-width: none; padding-left: 18px; padding-right: 18px; }
+  .pl .thumb { border: 2px solid var(--line); border-radius: 6px; }
+  .pbtn { background: var(--blue); color: var(--ink); border: 2px solid var(--line); box-shadow: var(--shadow-s); border-radius: 10px; }
+  .tbtn { color: var(--ink); }
+  .tbtn.rpt.on { color: var(--blue); }
+  .prog .seek { accent-color: var(--blue); }
+  .stopbtn { border: 2px solid var(--line); box-shadow: var(--shadow-s); border-radius: 10px; }
+  .vbtn { background: #fff; border: 2px solid var(--line); color: var(--ink); }
+  .vol input, .np-vol input { accent-color: var(--blue); }
+  .np-box { background: var(--player); color: var(--player-ink); border: 2px solid var(--line); }
+  .np-art { border: 2px solid var(--line); box-shadow: var(--shadow); }
+  .np-qi.cur { color: #b8412a; }
+  .np-close { background: var(--soft); color: var(--ink); border: 2px solid var(--line); }
+  .toast { background: var(--ink); color: var(--bg); border: 2px solid var(--line); bottom: 110px; }
+  @media (max-width: 900px) {
+    body { overflow: auto; }
+    .app { grid-template-columns: 1fr; grid-template-rows: auto auto auto; height: auto; padding-bottom: 210px; }
+    .side { border-right: 0; border-bottom: 2px solid var(--line); padding: 8px; }
+    .side .tabs { flex-direction: row; overflow-x: auto; }
+    .sidehead { display: none; }
+    .qpanel, .qshow { display: none !important; }
+    #channels { overflow: visible; padding: 8px 14px 30px; }
+    .topbar { flex-wrap: wrap; padding: 10px 14px; }
+    .topbar .who { display: none; }
+  }
 </style>
 </head>
 <body>
 <div class="nochrome" id="nochrome">דער בלאט ארבעט נאר אין Google Chrome</div>
-<header>
-  <div class="wrap">
-    <div class="top">
-      <div class="brand">אפיס מוזיק <span class="badge">לייוו</span></div>
-      <label class="who">דיין נאמען: <input id="who" placeholder="נאמען" autocomplete="off"></label>
-      <label class="search">
+<div class="app" dir="ltr">
+  <header class="topbar">
+    <div class="brand">אפיס מוזיק <span class="badge">לייוו</span></div>
+    <label class="search">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         <input id="q" placeholder="זוכן…" autocomplete="off">
       </label>
-    </div>
+    <label class="who">דיין נאמען: <input id="who" placeholder="נאמען" autocomplete="off"></label>
+  </header>
+  <aside class="side">
     <nav class="tabs" id="tabs"></nav>
-  </div>
-</header>
-
-<main class="wrap" id="channels"></main>
+  </aside>
+  <main id="channels" dir="rtl"></main>
+  <aside class="qpanel" id="qpanel">
+    <div class="qhead"><span>Queue</span><button class="qtoggle" id="qtoggle" title="Hide the queue">⟩</button></div>
+    <div class="qnow" id="qnow"></div>
+    <div class="qlabel">Up next</div>
+    <div class="qlist" id="qlist"></div>
+  </aside>
+</div>
+<button class="qshow" id="qshow" title="Show the queue" hidden>⟨ Queue</button>
 
 <div class="player" dir="ltr">
+  <div class="pline"><div class="pfill" id="pfill"></div></div>
   <div class="wrap pl">
     <div class="pl-now" id="opennp" title="Open Now Playing">
       <div class="thumb" id="thumb"></div>
@@ -398,6 +575,7 @@
         <button class="btn tbtn" data-act="prev" title="Previous" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z" fill="currentColor"/></svg></button>
         <button class="btn pbtn" data-act="toggle" title="Play / pause" aria-label="Play / pause"><svg class="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg><svg class="i-pause" viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg></button>
         <button class="btn tbtn" data-act="next" title="Next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z" fill="currentColor"/></svg></button>
+        <button class="btn tbtn rpt" data-act="repeat" title="Repeat the album" aria-label="Repeat"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2z" fill="currentColor"/></svg></button>
       </div>
       <div class="prog">
         <span class="tm" data-p="cur">0:00</span>
@@ -435,6 +613,7 @@
         <button class="btn tbtn" data-act="prev" title="Previous" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z" fill="currentColor"/></svg></button>
         <button class="btn pbtn" data-act="toggle" title="Play / pause" aria-label="Play / pause"><svg class="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg><svg class="i-pause" viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg></button>
         <button class="btn tbtn" data-act="next" title="Next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z" fill="currentColor"/></svg></button>
+        <button class="btn tbtn rpt" data-act="repeat" title="Repeat the album" aria-label="Repeat"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2z" fill="currentColor"/></svg></button>
       </div>
       <div class="prog">
         <span class="tm" data-p="cur">0:00</span>
@@ -812,7 +991,7 @@ async function ozRender() {
   else if (v.type === 'nigun') await ozNigun(body, v.song);
   if (lastStatus) render(lastStatus);
   const top = $('ozsec').getBoundingClientRect().top;
-  if (top < 0) window.scrollBy(0, top - 130);
+  if (top < 70) $('channels').scrollBy(0, top - 80);
 }
 
 // ---- grouping by chatzer / mechaber / collection ----
@@ -1010,65 +1189,187 @@ function driveLoad(id) {
   return p;
 }
 
-async function driveRender() {
-  const body = $('drivebody');
-  if (!body.children.length) body.innerHTML = loaderHTML('Loading Drive folders…');
-  $('driveinfo').innerHTML = '<span class="spin"></span>';
+// ---- Drive views: library (album cards) · album page (tracks) · search ----
+let driveView = { type: 'home' };            // { type: 'home' } or { type: 'album', folderId, idx }
+let driveQ = '';                              // search text
+let driveLib = [];                            // [{ id, name, mine, tree?, error? }]
+
+async function driveFolderList() {
   const office = (await driveOfficeFolders()).map(f => ({ ...f, mine: false }));
   const mine = driveMine().filter(f => !office.some(o => o.id === f.id)).map(f => ({ ...f, mine: true }));
-  const folders = [...office, ...mine];
-  body.innerHTML = '';
-  if (!folders.length) { body.innerHTML = '<div class="ozinfo">No Drive folders yet. Click "+ Add a Drive folder".</div>'; return; }
+  return [...office, ...mine];
+}
 
-  let total = 0;
-  await Promise.all(folders.map(async f => {
-    const card = document.createElement('div'); card.className = 'drivefolder';
-    const head = document.createElement('div'); head.className = 'drivefhead';
-    const h = document.createElement('h3'); h.dir = 'auto'; h.textContent = f.name || 'Drive folder';
+async function driveRender() {
+  const body = $('drivebody');
+  const folders = await driveFolderList();
+  if (!folders.length) {
+    body.innerHTML = '<div class="dv-empty">No Drive folders yet. Click <b>+ Add a Drive folder</b> and paste a shared folder link.</div>';
+    $('driveinfo').textContent = '';
+    return;
+  }
+  const ready = folders.every(f => { const v = driveTrees.get(f.id); return v && !(v instanceof Promise); });
+  if (!ready) { body.innerHTML = loaderHTML('Loading songs from Google Drive…', 5); $('driveinfo').innerHTML = '<span class="spin"></span>'; }
+  driveLib = await Promise.all(folders.map(async f => {
+    try { const tree = await driveLoad(f.id); return { ...f, name: f.name || tree.name || 'Drive folder', tree }; }
+    catch (e) { return { ...f, error: true }; }
+  }));
+  const songs = driveLib.reduce((n, f) => n + (f.tree ? f.tree.groups.reduce((m, g) => m + g.songs.length, 0) : 0), 0);
+  const albums = driveLib.reduce((n, f) => n + (f.tree ? f.tree.groups.length : 0), 0);
+  $('driveinfo').textContent = `${driveLib.length} folder${driveLib.length > 1 ? 's' : ''} · ${albums} album${albums === 1 ? '' : 's'} · ${songs} songs`;
+
+  body.innerHTML = '';
+  if (driveQ) driveSearchView(body);
+  else if (driveView.type === 'album' && driveAlbumOf(driveView)) driveAlbumView(body, driveView);
+  else { driveView = { type: 'home' }; driveHomeView(body); }
+  if (lastStatus) render(lastStatus);
+}
+
+function driveAlbumOf(v) {
+  const f = driveLib.find(x => x.id === v.folderId);
+  const g = f && f.tree && f.tree.groups[v.idx];
+  return g ? { folder: f, album: g } : null;
+}
+
+function driveGo(view) {
+  driveView = view; driveQ = ''; $('drivesearch').value = '';
+  driveRender();
+  const top = $('drivesec').getBoundingClientRect().top;
+  if (top < 70) $('channels').scrollBy(0, top - 80);
+}
+
+function driveCrumbs(parts) {                 // parts: [[label, view or null], ...]
+  const nav = document.createElement('div'); nav.className = 'dv-crumbs';
+  parts.forEach(([label, view], i) => {
+    if (i) nav.append(Object.assign(document.createElement('span'), { className: 'dv-sep', textContent: '›' }));
+    const el = document.createElement(view ? 'a' : 'span');
+    el.textContent = label; el.dir = 'auto';
+    if (view) { el.href = '#'; el.onclick = e => { e.preventDefault(); driveGo(view); }; }
+    nav.appendChild(el);
+  });
+  return nav;
+}
+
+function driveCover(name, big) {
+  const c = document.createElement('div'); c.className = 'dv-cover' + (big ? ' big' : '');
+  c.style.background = gradientFor(name || 'album');
+  c.innerHTML = '<span class="dv-note">♫</span>';
+  return c;
+}
+
+function driveCard(folder, idx) {
+  const g = folder.tree.groups[idx];
+  const card = document.createElement('div'); card.className = 'dv-card';
+  const cover = driveCover(g.name);
+  const play = document.createElement('button'); play.className = 'dv-cardplay'; play.title = 'Play album'; play.innerHTML = PLAY_ICON;
+  play.onclick = e => { e.stopPropagation(); playAlbum(g.songs, 0, card); };
+  cover.appendChild(play);
+  const t = document.createElement('div'); t.className = 'dv-ct'; t.dir = 'auto'; t.textContent = g.name;
+  const s = document.createElement('div'); s.className = 'dv-cs'; s.textContent = `${g.songs.length} song${g.songs.length === 1 ? '' : 's'}`;
+  card.append(cover, t, s);
+  card.onclick = () => driveGo({ type: 'album', folderId: folder.id, idx });
+  return card;
+}
+
+function driveHomeView(body) {
+  body.appendChild(driveCrumbs([['Google Drive', null]]));
+  driveLib.forEach(f => {
+    const sec = document.createElement('div'); sec.className = 'dv-folder';
+    const head = document.createElement('div'); head.className = 'dv-fhead';
+    head.innerHTML = '<span class="dv-ficon">📁</span>';
+    const h = document.createElement('h3'); h.dir = 'auto'; h.textContent = f.name;
     const tag = document.createElement('span'); tag.className = 'drivetag'; tag.textContent = f.mine ? 'Only in this Chrome' : 'Everyone';
     head.append(h, tag);
     if (f.mine) {
       const rm = document.createElement('button'); rm.className = 'driverm'; rm.title = 'Remove this folder from this Chrome'; rm.textContent = '×';
       rm.onclick = () => {
-        if (!confirm(`Remove "${f.name || 'this folder'}" from this Chrome? (Nothing is deleted from Google Drive.)`)) return;
+        if (!confirm(`Remove "${f.name}" from this Chrome? (Nothing is deleted from Google Drive.)`)) return;
         driveSaveMine(driveMine().filter(x => x.id !== f.id)); driveRender();
       };
       head.appendChild(rm);
     }
-    const inner = document.createElement('div'); inner.innerHTML = loaderHTML('Loading songs from Google Drive…', 5);
-    card.append(head, inner);
-    body.appendChild(card);                       // keep the order of the list while folders load
-    try {
-      const t = await driveLoad(f.id);
-      if (!f.name && t.name) h.textContent = t.name;
-      inner.innerHTML = '';
-      if (!t.groups.length) { inner.innerHTML = '<div class="ozinfo">No audio files found in this folder.</div>'; return; }
-      t.groups.forEach(g => { total += g.songs.length; inner.appendChild(driveAlbum(g)); });
-    } catch (e) {
-      inner.innerHTML = '<div class="ozinfo">Could not load this folder. Is it shared as "Anyone with the link"?</div>';
+    sec.appendChild(head);
+    if (f.error) {
+      sec.insertAdjacentHTML('beforeend', '<div class="dv-empty">Could not open this folder. Is it shared as "Anyone with the link"?</div>');
+    } else if (!f.tree.groups.length) {
+      sec.insertAdjacentHTML('beforeend', '<div class="dv-empty">No audio files in this folder yet.</div>');
+    } else {
+      const grid = document.createElement('div'); grid.className = 'dv-grid';
+      f.tree.groups.forEach((g, i) => grid.appendChild(driveCard(f, i)));
+      sec.appendChild(grid);
     }
-  }));
-  $('driveinfo').textContent = `${folders.length} folder${folders.length > 1 ? 's' : ''} · ${total} songs`;
-  if (lastStatus) render(lastStatus);
+    body.appendChild(sec);
+  });
 }
 
-function driveAlbum(g) {
-  const box = document.createElement('div'); box.className = 'ozpage drivealbum';
-  const head = document.createElement('div'); head.className = 'drivehead';
-  const h = document.createElement('h3'); h.className = 'ozh'; h.dir = 'auto'; h.textContent = `${g.name} (${g.songs.length})`;
-  const all = document.createElement('button'); all.className = 'driveall'; all.innerHTML = `${PLAY_ICON}<span>Play album</span>`;
-  all.onclick = () => playAlbum(g.songs, 0, all);
-  head.append(h, all);
-  const list = document.createElement('div'); list.className = 'ozrecs page';
-  g.songs.forEach((s, i) => {
-    const el = document.createElement('div'); el.className = 'ozrec'; el.dataset.url = s.url;
-    el.innerHTML = `<button class="ozplay small" title="Play on the speaker">${PLAY_ICON}</button><span class="ozmeta" dir="auto"></span>`;
-    el.querySelector('.ozmeta').textContent = s.name;
-    el.onclick = () => playAlbum(g.songs, i, el);   // play from this song to the end of the album
-    list.appendChild(el);
-  });
-  box.append(head, list);
-  return box;
+function shuffled(list) {
+  const a = list.slice();
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+
+function driveTrack(s, i, onPlay, albumName) {
+  const row = document.createElement('div'); row.className = 'dv-tr ozrec'; row.dataset.url = s.url;
+  row.innerHTML = `<span class="dv-num"><span class="n"></span><span class="eq"><i></i><i></i><i></i></span></span>
+    <span class="dv-tt" dir="auto"></span><span class="dv-al" dir="auto"></span>
+    <button class="dv-tplay ozplay small" title="Play on the speaker">${PLAY_ICON}</button>`;
+  row.querySelector('.n').textContent = String(i + 1);
+  row.querySelector('.dv-tt').textContent = s.name.replace(/^\d{1,3}[\s._-]+/, '');   // "01 Song" -> "Song"
+  row.querySelector('.dv-al').textContent = albumName || '';
+  row.onclick = () => onPlay(row);
+  return row;
+}
+
+function driveAlbumView(body, v) {
+  const { folder, album } = driveAlbumOf(v);
+  body.appendChild(driveCrumbs([['Google Drive', { type: 'home' }], [folder.name, { type: 'home' }], [album.name, null]]));
+  const head = document.createElement('div'); head.className = 'dv-ahead';
+  const info = document.createElement('div'); info.className = 'dv-ainfo';
+  info.innerHTML = '<div class="dv-kind">Album</div><h2 dir="auto"></h2><div class="dv-meta" dir="auto"></div><div class="dv-actions"></div>';
+  info.querySelector('h2').textContent = album.name;
+  info.querySelector('.dv-meta').textContent = `${folder.name} · ${album.songs.length} song${album.songs.length === 1 ? '' : 's'}`;
+  const play = document.createElement('button'); play.className = 'driveall'; play.innerHTML = `${PLAY_ICON}<span>Play</span>`;
+  play.onclick = () => playAlbum(album.songs, 0, play);
+  const shuf = document.createElement('button'); shuf.className = 'dv-shuffle'; shuf.innerHTML = '<span>⤮</span> Shuffle';
+  shuf.onclick = () => playAlbum(shuffled(album.songs), 0, shuf);
+  info.querySelector('.dv-actions').append(play, shuf);
+  head.append(driveCover(album.name, true), info);
+  body.appendChild(head);
+
+  const list = document.createElement('div'); list.className = 'dv-tracks';
+  list.innerHTML = '<div class="dv-th"><span>#</span><span>Title</span><span></span><span></span></div>';
+  album.songs.forEach((s, i) => list.appendChild(driveTrack(s, i, row => playAlbum(album.songs, i, row))));
+  body.appendChild(list);
+}
+
+function driveSearchView(body) {
+  const q = ozNorm(driveQ), words = q.split(' ').filter(Boolean);
+  const hit = text => { const k = ozNorm(text); return words.every(w => k.includes(w)); };
+  body.appendChild(driveCrumbs([['Google Drive', { type: 'home' }], [`Search: "${driveQ}"`, null]]));
+
+  const albumHits = [], songHits = [];
+  driveLib.filter(f => f.tree).forEach(f => f.tree.groups.forEach((g, idx) => {
+    if (hit(g.name + ' ' + f.name)) albumHits.push({ f, idx });
+    g.songs.forEach((s, i) => { if (hit(s.name + ' ' + g.name + ' ' + f.name)) songHits.push({ s, i, g }); });
+  }));
+
+  if (!albumHits.length && !songHits.length) {
+    body.insertAdjacentHTML('beforeend', '<div class="dv-empty">Nothing found. Try part of a song or album name.</div>');
+    return;
+  }
+  if (albumHits.length) {
+    body.insertAdjacentHTML('beforeend', `<h3 class="dv-h">Albums (${albumHits.length})</h3>`);
+    const grid = document.createElement('div'); grid.className = 'dv-grid';
+    albumHits.slice(0, 24).forEach(a => grid.appendChild(driveCard(a.f, a.idx)));
+    body.appendChild(grid);
+  }
+  if (songHits.length) {
+    body.insertAdjacentHTML('beforeend', `<h3 class="dv-h">Songs (${songHits.length})</h3>`);
+    const list = document.createElement('div'); list.className = 'dv-tracks with-album';
+    list.innerHTML = '<div class="dv-th"><span>#</span><span>Title</span><span>Album</span><span></span></div>';
+    songHits.slice(0, 200).forEach((h, n) => list.appendChild(driveTrack(h.s, n, row => playAlbum(h.g.songs, h.i, row), h.g.name)));
+    body.appendChild(list);
+  }
 }
 
 async function driveAddFolder() {
@@ -1106,6 +1407,7 @@ async function playAlbum(songs, start, el) {
       mi.customData = { by };
       const it = new chrome.cast.media.QueueItem(mi);
       it.autoplay = true;
+      it.preloadTime = 30;   // the speaker starts fetching the next song 30 s before this one ends (no gap between songs)
       return it;
     });
     const req = new chrome.cast.media.QueueLoadRequest(items);
@@ -1180,7 +1482,7 @@ async function zShow() {
   }
   if (seq !== Z.seq) return;
   const top = $('zsec').getBoundingClientRect().top;
-  if (top < 0) window.scrollBy(0, top - 130);
+  if (top < 70) $('channels').scrollBy(0, top - 80);
   if (lastStatus) render(lastStatus);
 }
 
@@ -1363,7 +1665,47 @@ function paintPlayer() {
       r.querySelectorAll('[data-p="seek"]').forEach(e => { e.max = Math.max(1, Math.floor(p.dur)); if (Date.now() > seekingUntil) e.value = Math.floor(p.cur); });
     }
   });
+  paintSidePanels(p);
   if (!$('np').hidden) paintNowPlaying(p);
+}
+
+function paintSidePanels(p) {
+  const fill = $('pfill');
+  if (fill) fill.style.width = (p && p.has && !p.live && p.dur) ? `${Math.min(100, p.cur / p.dur * 100)}%` : (p && p.has && p.live ? '100%' : '0');
+  document.querySelectorAll('[data-act="repeat"]').forEach(b => {
+    b.disabled = !(p && p.items.length > 1);
+    b.classList.toggle('on', !!(p && p.ms && p.ms.repeatMode === chrome.cast.media.RepeatMode.ALL));
+  });
+  const now = $('qnow'); if (!now) return;
+  const has = p && p.has;
+  now.innerHTML = '';
+  if (!has) { now.innerHTML = '<div class="qempty">Nothing playing</div>'; }
+  else {
+    const row = document.createElement('div'); row.className = 'qitem cur';
+    row.innerHTML = '<div class="qart"></div><div class="qtx"><div class="qt" dir="auto"></div><div class="qs" dir="auto"></div></div><div class="qtime"></div>';
+    row.querySelector('.qart').style.backgroundImage = $('thumb').style.backgroundImage || '';
+    row.querySelector('.qt').textContent = $('title').textContent;
+    row.querySelector('.qs').textContent = $('artist').textContent || $('sub').textContent;
+    row.querySelector('.qtime').textContent = p.live ? 'LIVE' : fmtTime(p.dur);
+    now.appendChild(row);
+  }
+  const list = $('qlist'), items = (p && p.items) || [];
+  const key = items.map(i => i.itemId).join(',') + '|' + (p && p.idx);
+  if (list.dataset.key === key) return;
+  list.dataset.key = key; list.innerHTML = '';
+  const next = items.slice((p && p.idx >= 0 ? p.idx : -1) + 1);
+  if (!next.length) { list.innerHTML = '<div class="qempty">Play an album to fill the queue.</div>'; return; }
+  next.forEach((it, n) => {
+    const md = (it.media && it.media.metadata) || {};
+    const row = document.createElement('div'); row.className = 'qitem';
+    row.innerHTML = '<div class="qart"></div><div class="qtx"><div class="qt" dir="auto"></div><div class="qs" dir="auto"></div></div><div class="qtime"></div>';
+    row.querySelector('.qart').style.background = gradientFor(md.albumName || md.artist || md.title || 'q');
+    row.querySelector('.qt').textContent = (md.title || `Song ${n + 1}`).replace(/^\d{1,3}[\s._-]+/, '');
+    row.querySelector('.qs').textContent = md.artist || '';
+    row.querySelector('.qtime').textContent = it.media && it.media.duration ? fmtTime(it.media.duration) : '';
+    row.onclick = () => p.ms && p.ms.queueJumpToItem(it.itemId, () => setTimeout(paintPlayer, 300), () => toast('Could not jump to that song'));
+    list.appendChild(row);
+  });
 }
 
 function paintNowPlaying(p) {
@@ -1394,6 +1736,9 @@ function playerAction(act) {
   if (act === 'toggle') {
     if (player.isMediaLoaded) controller.playOrPause();
     else if (p.ms) (p.playing ? p.ms.pause(null, paintPlayer, () => {}) : p.ms.play(null, paintPlayer, () => {}));
+  } else if (act === 'repeat' && p.ms) {
+    const R = chrome.cast.media.RepeatMode, on = p.ms.repeatMode === R.ALL;
+    p.ms.queueSetRepeatMode(on ? R.OFF : R.ALL, () => { paintPlayer(); toast(on ? 'Repeat off' : 'Repeating this album'); }, () => toast('Could not change repeat'));
   } else if (act === 'next' && p.ms) p.ms.queueNext(() => setTimeout(paintPlayer, 300), () => toast('No next song'));
   else if (act === 'prev' && p.ms) p.ms.queuePrev(() => setTimeout(paintPlayer, 300), () => toast('No previous song'));
 }
@@ -1418,6 +1763,14 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') $('np').hidd
 $('npvol').addEventListener('input', e => { $('vol').value = e.target.value; dragging = true; sendVolume(e.target.value); });
 $('npvol').addEventListener('change', () => { dragging = false; volLockUntil = Date.now() + 2500; });
 setInterval(paintPlayer, 1000);
+// queue panel show / hide (remembered in this Chrome)
+function setQueueOpen(open) {
+  document.body.classList.toggle('qclosed', !open); $('qshow').hidden = open;
+  try { localStorage.setItem('officeMusicQueue', open ? '1' : '0'); } catch (e) {}
+}
+$('qtoggle').onclick = () => setQueueOpen(false);
+$('qshow').onclick = () => setQueueOpen(true);
+try { if (localStorage.getItem('officeMusicQueue') === '0') setQueueOpen(false); } catch (e) {}
 
 // ---- my own streams (saved in this Chrome only) ----
 const CUSTOM_KEY = 'officeMusicCustom';
@@ -1533,7 +1886,7 @@ $('who').addEventListener('change', myName);
   const groups = await (await fetch('channels.json', { cache: 'no-cache' })).json();   // always check for the newest list
   const tabs = $('tabs'), root = $('channels');
   const addTab = (key, label) => {
-    const t = document.createElement('button'); t.className = 'tab' + (key === tab ? ' on' : ''); t.textContent = label;
+    const t = document.createElement('button'); t.className = 'tab' + (key === tab ? ' on' : ''); t.textContent = label; t.dataset.key = key;
     t.onclick = () => {
       tab = key; tabs.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === t)); applyFilter();
       if (key === 'oitzer') { if (!ozCurrent) ozShow({ type: 'home' }, false); else ozRender(); }
@@ -1548,11 +1901,13 @@ $('who').addEventListener('change', myName);
   addTab('drive', 'Google Drive');
   const dv = document.createElement('section'); dv.id = 'drivesec'; dv.dataset.group = 'drive'; dv.hidden = true; dv.dir = 'ltr';
   dv.innerHTML = `<h2>Google Drive</h2>
-    <div class="ozbar"><button class="ozbackbtn" id="driveadd" type="button">+ Add a Drive folder</button><span class="ozinfo" id="driveinfo"></span></div>
+    <div class="dv-toolbar"><div class="dv-searchbox"><span>⌕</span><input id="drivesearch" type="search" placeholder="Search songs and albums" autocomplete="off"></div><button class="ozbackbtn" id="driveadd" type="button">+ Add a Drive folder</button><span class="ozinfo" id="driveinfo"></span></div>
     <div id="drivebody"></div>
     <div class="ozinfo" style="margin-top:14px">Songs from shared Google Drive folders. To add songs, put audio files in a folder (a sub-folder shows as an album). Folders marked "Everyone" come from drive-folders.json in the project; folders you add here are saved only in this Chrome.</div>`;
   root.appendChild(dv);
   $('driveadd').onclick = driveAddFolder;
+  let dvTimer = null;
+  $('drivesearch').addEventListener('input', () => { clearTimeout(dvTimer); dvTimer = setTimeout(() => { driveQ = $('drivesearch').value.trim(); driveRender(); }, 200); });
   addTab('zing', 'Zing');
   const zs = document.createElement('section'); zs.id = 'zsec'; zs.dataset.group = 'zing'; zs.hidden = true;
   zs.innerHTML = `<div class="zwrap" dir="ltr">
@@ -1639,6 +1994,16 @@ $('who').addEventListener('change', myName);
   });
   if (ctx) render(makeStatus()); else render({ app: null, url: null, by: null, volume: 0, connected: false });
   setInterval(refreshSong, 15000);
+  // sidebar: group the tabs under headings
+  (() => {
+    const tb = $('tabs'), head = txt => Object.assign(document.createElement('div'), { className: 'sidehead', textContent: txt });
+    const sources = ['mine', 'oitzer', 'drive', 'zing'];
+    const firstSource = [...tb.children].find(b => sources.includes(b.dataset.key));
+    const firstGroup = [...tb.children].find(b => b.dataset.key && b.dataset.key !== 'all' && !sources.includes(b.dataset.key));
+    if (firstSource) tb.insertBefore(head('Sources'), firstSource);
+    if (firstGroup) tb.insertBefore(head('Yiddish24'), firstGroup);
+    tb.querySelector('[data-key="all"]').textContent = 'Home';
+  })();
 })();
 </script>
 <script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
