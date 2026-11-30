@@ -27,6 +27,7 @@ export default {
     if (url.pathname.startsWith("/zing/")) return zingRoute(request, url, env);
     if (request.method !== "GET" && request.method !== "HEAD") return new Response("method not allowed", { status: 405 });
     if (url.pathname === "/" || url.pathname === "/health") return new Response("ok", { headers: cors() });
+    if (url.pathname === "/now" || url.pathname === "/now/ws") return nowBoard(request, env);
 
     if (url.pathname.startsWith("/r/")) {
       const file = url.pathname.slice(3);                // keeps the original %-encoding
@@ -511,6 +512,70 @@ function json(obj, status = 200) {
 function zjson(obj, status = 200) {
   const h = cors(); h.set("Content-Type", "application/json; charset=utf-8"); h.set("Cache-Control", "no-store");
   return new Response(JSON.stringify(obj), { status, headers: h });
+}
+
+// ---- live "now playing" board ----
+// Every office page keeps a WebSocket to /now/ws. A page that is connected to the speaker sends what's playing
+// ({type:"set", now:{...}}) whenever it changes; the board saves it and pushes it to every open page at once,
+// so all PCs show the current song even if they didn't start it.   GET /now returns the last state.
+const NOW_ORIGINS = /^https:\/\/mendy100\.github\.io$|^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+
+async function nowBoard(request, env) {
+  const origin = request.headers.get("Origin");
+  if (origin && !NOW_ORIGINS.test(origin)) return new Response("forbidden", { status: 403, headers: cors() });
+  if (!env.NOW_BOARD) return new Response("now board not set up", { status: 500, headers: cors() });
+  const stub = env.NOW_BOARD.get(env.NOW_BOARD.idFromName("office"));
+  const res = await stub.fetch(request);
+  if (res.status === 101) return res;                      // WebSocket: pass straight through
+  const h = cors(); h.set("Content-Type", "application/json; charset=utf-8"); h.set("Cache-Control", "no-store");
+  return new Response(res.body, { status: res.status, headers: h });
+}
+
+const str = (v, n) => typeof v === "string" ? v.slice(0, n) : "";
+const num = v => (typeof v === "number" && isFinite(v) && v >= 0 && v < 1e7) ? v : 0;
+function cleanNow(d) {
+  if (!d || typeof d !== "object") return null;
+  const state = ["playing", "paused", "stopped"].includes(d.state) ? d.state : "stopped";
+  const img = str(d.image, 600);
+  return {
+    state, url: str(d.url, 800), title: str(d.title, 200), artist: str(d.artist, 200), source: str(d.source, 30),
+    by: str(d.by, 60), image: /^https:\/\//.test(img) ? img : "", position: num(d.position), duration: num(d.duration),
+    live: !!d.live, at: Date.now(),
+  };
+}
+
+export class NowBoard {
+  constructor(state) { this.state = state; }
+
+  async fetch(request) {
+    if (request.headers.get("Upgrade") === "websocket") {
+      const [client, server] = Object.values(new WebSocketPair());
+      this.state.acceptWebSocket(server);                    // hibernation API: free while nobody talks
+      server.send(JSON.stringify({ type: "now", now: (await this.state.storage.get("now")) || null }));
+      return new Response(null, { status: 101, webSocket: client });
+    }
+    if (request.method === "POST") {
+      const now = cleanNow(await request.json().catch(() => null));
+      if (!now) return new Response(JSON.stringify({ error: "bad data" }), { status: 400 });
+      await this.save(now);
+      return new Response(JSON.stringify({ ok: true }));
+    }
+    return new Response(JSON.stringify({ now: (await this.state.storage.get("now")) || null }));
+  }
+
+  async webSocketMessage(ws, msg) {
+    let d; try { d = JSON.parse(msg); } catch (e) { return; }
+    if (d && d.type === "set") { const now = cleanNow(d.now); if (now) await this.save(now); }
+    else if (d && d.type === "ping") ws.send(JSON.stringify({ type: "pong" }));
+  }
+  webSocketClose(ws) { try { ws.close(); } catch (e) {} }
+  webSocketError(ws) { try { ws.close(); } catch (e) {} }
+
+  async save(now) {
+    await this.state.storage.put("now", now);
+    const m = JSON.stringify({ type: "now", now });
+    for (const ws of this.state.getWebSockets()) { try { ws.send(m); } catch (e) {} }
+  }
 }
 
 function cors() {

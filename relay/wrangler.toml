@@ -13,3 +13,12 @@ class_name = "ZingStore"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["ZingStore"]
+
+# Storage + live connections for the "now playing" board (see nowBoard in src/index.js)
+[[durable_objects.bindings]]
+name = "NOW_BOARD"
+class_name = "NowBoard"
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["NowBoard"]
