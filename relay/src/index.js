@@ -57,9 +57,10 @@ export default {
 };
 
 // ---- Zing (zingmusic.app) ----
-// The office has a Zing login stored as two Cloudflare secrets (never in this repo):
+// The person signs in to Zing on the page's Zing tab; the page keeps the login in that Chrome only and sends the relay
+// a short-lived Zing sign-in token (header "Authorization: Bearer ..." for search, "?t=..." in the speaker's audio link).
+// Optional fallback: store a login as Cloudflare secrets (never in this repo), used when no token is sent:
 //   npx wrangler secret put ZING_EMAIL      npx wrangler secret put ZING_PASSWORD
-// The relay signs in to Zing's Firebase, searches its catalog, and streams a track to the speaker.
 //   /zing/search?q=<words>   -> JSON list of tracks (only callable from the office page)
 //   /zing/p/<trackId>.mp3    -> the audio (the speaker fetches this)
 const ZING_FIREBASE_KEY = "AIzaSyByyRIbRvi6MLOjfWqdv73B88x2QsVkOZA";   // Zing's public web key (it's in their page source)
@@ -91,15 +92,15 @@ async function zingAuth(env, force = false) {
   return zingSigningIn;
 }
 
-async function zingGql(env, query, variables) {
+async function zingGql(env, query, variables, clientToken) {
   for (let attempt = 0; attempt < 2; attempt++) {
-    const token = await zingAuth(env, attempt > 0);
+    const token = clientToken || await zingAuth(env, attempt > 0);
     const r = await fetch(ZING_API + "/graphql", {
       method: "POST",
       headers: { ...ZING_HEADERS, authorization: "Bearer " + token },
       body: JSON.stringify({ query, variables }),
     });
-    if ((r.status === 401 || r.status === 403) && attempt === 0) continue;   // token went stale: sign in again once
+    if ((r.status === 401 || r.status === 403) && attempt === 0 && !clientToken) continue;   // token went stale: sign in again once
     const j = await r.json();
     if (j.errors && !j.data) throw new Error(j.errors[0].message);
     return j.data;
@@ -114,15 +115,18 @@ async function zingSearch(request, url, env) {
   }
   const q = (url.searchParams.get("q") || "").trim().slice(0, 100);
   if (!q) return json({ tracks: [] });
+  const auth = request.headers.get("Authorization") || "";
+  const ct = auth.startsWith("Bearer ") ? auth.slice(7) : null;   // the person's own Zing sign-in token, from the page
+  if (!ct && !(env.ZING_EMAIL && env.ZING_PASSWORD)) return json({ error: "sign in to Zing first" }, 401);
   try {
     const s = await zingGql(env,
       "query($input:SearchInput!){search(input:$input){hits{id}}}",
-      { input: { term: q, tab: "TRACKS", size: 25 } });
+      { input: { term: q, tab: "TRACKS", size: 25 } }, ct);
     const ids = s.search.hits.map(h => +h.id).filter(Boolean);
     if (!ids.length) return json({ tracks: [] });
     const t = await zingGql(env,
       "query($ids:[Int!]){tracks(where:{id:{in:$ids}}){id enName heName duration album{premium images{cdnSmall}} artists{enName heName}}}",
-      { ids });
+      { ids }, ct);
     const byId = new Map(t.tracks.map(x => [x.id, x]));
     const tracks = ids.map(id => byId.get(id)).filter(Boolean).map(x => ({
       id: x.id,
@@ -143,10 +147,12 @@ async function zingPlay(request, url, env) {
   const m = /^\/zing\/p\/(\d{1,9})(\.mp3)?$/.exec(url.pathname);
   if (!m) return new Response("bad track id", { status: 400 });
   const range = request.headers.get("Range");
+  const ct = url.searchParams.get("t");     // sign-in token the page put in the link it gave the speaker
+  if (!ct && !(env.ZING_EMAIL && env.ZING_PASSWORD)) return new Response("sign in to Zing first", { status: 401, headers: cors() });
   try {
     let upstream;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const token = await zingAuth(env, attempt > 0);
+    for (let attempt = 0; attempt < (ct ? 1 : 2); attempt++) {
+      const token = ct || await zingAuth(env, attempt > 0);
       const headers = new Headers({ "User-Agent": "Mozilla/5.0" });
       if (range) headers.set("Range", range);
       // audio-file answers with a redirect to a signed download link; fetch follows it for us
@@ -176,7 +182,7 @@ function json(obj, status = 200) {
 function cors() {
   return new Headers({
     "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Headers": "Range",
+    "Access-Control-Allow-Headers": "Range, Authorization",
     "Access-Control-Expose-Headers": "Content-Length, Content-Range, Accept-Ranges",
   });
 }
