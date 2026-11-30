@@ -7,7 +7,7 @@
 //   /d/<file id>     ->  a Google Drive file shared as "Anyone with the link"                (audio file)
 //   /df/<folder id>  ->  JSON list of a shared Google Drive folder: its songs and its sub-folders' songs
 //
-// Zing:   /zing/search and /zing/p/<trackId>  (see the Zing section below).
+// Zing:   the Zing tab's sign-in, browsing, search and audio (see the Zing section below).
 // Anything else is refused, so this can't be used as a general proxy.
 
 const OITZER = "https://api.oitzerhanigunim.org/api/files/recordings/";
@@ -22,11 +22,9 @@ export default {
     const url = new URL(request.url);
 
     if (request.method === "OPTIONS") return new Response(null, { headers: cors() });
+    if (url.pathname.startsWith("/zing/")) return zingRoute(request, url, env);
     if (request.method !== "GET" && request.method !== "HEAD") return new Response("method not allowed", { status: 405 });
     if (url.pathname === "/" || url.pathname === "/health") return new Response("ok", { headers: cors() });
-
-    if (url.pathname === "/zing/search") return zingSearch(request, url, env);
-    if (url.pathname.startsWith("/zing/p/")) return zingPlay(request, url, env);
 
     if (url.pathname.startsWith("/r/")) {
       const file = url.pathname.slice(3);                // keeps the original %-encoding
@@ -113,12 +111,20 @@ function decode(s) {
 }
 
 // ---- Zing (zingmusic.app) ----
-// The person signs in to Zing on the page's Zing tab; the page keeps the login in that Chrome only and sends the relay
-// a short-lived Zing sign-in token (header "Authorization: Bearer ..." for search, "?t=..." in the speaker's audio link).
-// Optional fallback: store a login as Cloudflare secrets (never in this repo), used when no token is sent:
-//   npx wrangler secret put ZING_EMAIL      npx wrangler secret put ZING_PASSWORD
-//   /zing/search?q=<words>   -> JSON list of tracks (only callable from the office page)
-//   /zing/p/<trackId>.mp3    -> the audio (the speaker fetches this)
+// ONE Zing login is shared by everyone who uses the page. Someone signs in on the Zing tab; the relay checks it with
+// Zing (Google sign-in) and keeps only the *refresh token* + email in a Durable Object (binding "ZING_STORE"). The password is
+// never stored. Anyone can then browse and play; "sign out" on the page removes it, and signing in again replaces it.
+//
+//   GET  /zing/status               -> { signedIn, email }
+//   POST /zing/login   {email,password}
+//   POST /zing/logout
+//   GET  /zing/home                 -> new albums, singles, playlists, artists, genres
+//   GET  /zing/search?q=&tab=TRACKS|ALBUMS|ARTISTS|PLAYLISTS
+//   GET  /zing/album/<id>  /zing/playlist/<id>  /zing/artist/<id>  /zing/genre/<id>
+//   GET  /zing/p/<trackId>.mp3      -> the audio (the speaker fetches this)
+//
+// Only fixed queries run; this is not a general Zing proxy. The page-origin check below is a deterrent, not a lock:
+// anyone who can reach the page can use (or sign out) the shared login. That is by design for the office.
 const ZING_FIREBASE_KEY = "AIzaSyByyRIbRvi6MLOjfWqdv73B88x2QsVkOZA";   // Zing's public web key (it's in their page source)
 const ZING_API = "https://jewishmusic.fm:8443";
 const ZING_HEADERS = {
@@ -128,87 +134,218 @@ const ZING_HEADERS = {
 };
 const PAGE_ORIGIN = "https://mendy100.github.io";
 
-let zingToken = null, zingTokenExp = 0, zingSigningIn = null;   // kept while this worker stays warm
+let zTok = null, zTokExp = 0, zTokFor = null;   // cached sign-in token (while this worker stays warm), and which login it is for
 
-async function zingAuth(env, force = false) {
-  if (!force && zingToken && Date.now() < zingTokenExp - 5 * 60 * 1000) return zingToken;
-  if (!env.ZING_EMAIL || !env.ZING_PASSWORD) throw new Error("Zing login is not set up on the relay");
-  zingSigningIn ||= (async () => {
-    const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${ZING_FIREBASE_KEY}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email: env.ZING_EMAIL, password: env.ZING_PASSWORD, returnSecureToken: true }),
-    });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok || !j.idToken) throw new Error("Zing sign-in failed: " + (j.error && j.error.message || r.status));
-    zingToken = j.idToken;
-    zingTokenExp = Date.now() + (+j.expiresIn || 3600) * 1000;
-    return zingToken;
-  })().finally(() => { zingSigningIn = null; });
-  return zingSigningIn;
+const authError = msg => Object.assign(new Error(msg), { status: 401 });
+
+// The shared login lives in one small Durable Object (Cloudflare's built-in storage), binding "ZING_STORE".
+export class ZingStore {
+  constructor(state) { this.state = state; }
+  async fetch(request) {
+    const { op, value } = await request.zjson();
+    if (op === "put") await this.state.storage.put("login", value);
+    else if (op === "delete") await this.state.storage.delete("login");
+    const out = op === "get" ? (await this.state.storage.get("login")) ?? null : null;
+    return new Response(JSON.stringify({ value: out }));
+  }
 }
 
-async function zingGql(env, query, variables, clientToken) {
+async function zingStore(env, op, value) {
+  if (!env.ZING_STORE) throw Object.assign(new Error("relay has no ZING_STORE storage set up"), { status: 500 });
+  const stub = env.ZING_STORE.get(env.ZING_STORE.idFromName("office"));
+  const r = await stub.fetch("https://store/", { method: "POST", body: JSON.stringify({ op, value }) });
+  return (await r.zjson()).value;
+}
+
+let zRec = null, zRecAt = 0;   // the login record, remembered for 30 s so audio requests don't each hit storage
+async function zingRecord(env) {
+  if (zRecAt && Date.now() - zRecAt < 30000) return zRec;
+  const v = await zingStore(env, "get");
+  zRec = v ? JSON.parse(v) : null; zRecAt = Date.now();
+  return zRec;
+}
+async function zingSaveRecord(env, rec) {
+  if (rec) await zingStore(env, "put", JSON.stringify(rec)); else await zingStore(env, "delete");
+  zRec = rec; zRecAt = Date.now();
+}
+
+async function zingAuth(env, force = false) {
+  const rec = await zingRecord(env);
+  if (!rec || !rec.refresh) throw authError("not signed in to Zing");
+  if (!force && zTok && zTokFor === rec.refresh && Date.now() < zTokExp - 5 * 60 * 1000) return zTok;
+  const r = await fetch(`https://securetoken.googleapis.com/v1/token?key=${ZING_FIREBASE_KEY}`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: "grant_type=refresh_token&refresh_token=" + encodeURIComponent(rec.refresh),
+  });
+  const j = await r.zjson().catch(() => ({}));
+  if (!r.ok || !j.id_token) throw authError("the Zing login expired, sign in again");
+  zTok = j.id_token; zTokExp = Date.now() + (+j.expires_in || 3600) * 1000; zTokFor = rec.refresh;
+  if (j.refresh_token && j.refresh_token !== rec.refresh) {
+    await zingSaveRecord(env, { email: rec.email, refresh: j.refresh_token });
+    zTokFor = j.refresh_token;
+  }
+  return zTok;
+}
+
+async function zingGql(env, query, variables) {
   for (let attempt = 0; attempt < 2; attempt++) {
-    const token = clientToken || await zingAuth(env, attempt > 0);
+    const token = await zingAuth(env, attempt > 0);
     const r = await fetch(ZING_API + "/graphql", {
       method: "POST",
       headers: { ...ZING_HEADERS, authorization: "Bearer " + token },
       body: JSON.stringify({ query, variables }),
     });
-    if ((r.status === 401 || r.status === 403) && attempt === 0 && !clientToken) continue;   // token went stale: sign in again once
-    const j = await r.json();
+    if ((r.status === 401 || r.status === 403) && attempt === 0) continue;   // token went stale: refresh once
+    const j = await r.zjson();
     if (j.errors && !j.data) throw new Error(j.errors[0].message);
     return j.data;
   }
 }
 
-async function zingSearch(request, url, env) {
+const loginError = m => /INVALID_LOGIN|INVALID_PASSWORD|EMAIL_NOT_FOUND|INVALID_EMAIL/.test(m) ? "wrong email or password"
+                      : /TOO_MANY/.test(m) ? "too many tries, wait a bit" : "sign-in failed";
+
+async function zingRoute(request, url, env) {
+  const path = url.pathname;
+  if (path.startsWith("/zing/p/")) return zingPlay(request, url, env);
+
   // The page is the only intended caller. (A browser always sends Origin; this isn't a lock, just a deterrent.)
   const origin = request.headers.get("Origin");
   if (origin && origin !== PAGE_ORIGIN && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
-    return json({ error: "forbidden" }, 403);
+    return zjson({ error: "forbidden" }, 403);
   }
-  const q = (url.searchParams.get("q") || "").trim().slice(0, 100);
-  if (!q) return json({ tracks: [] });
-  const auth = request.headers.get("Authorization") || "";
-  const ct = auth.startsWith("Bearer ") ? auth.slice(7) : null;   // the person's own Zing sign-in token, from the page
-  if (!ct && !(env.ZING_EMAIL && env.ZING_PASSWORD)) return json({ error: "sign in to Zing first" }, 401);
   try {
-    const s = await zingGql(env,
-      "query($input:SearchInput!){search(input:$input){hits{id}}}",
-      { input: { term: q, tab: "TRACKS", size: 25 } }, ct);
-    const ids = s.search.hits.map(h => +h.id).filter(Boolean);
-    if (!ids.length) return json({ tracks: [] });
-    const t = await zingGql(env,
-      "query($ids:[Int!]){tracks(where:{id:{in:$ids}}){id enName heName duration album{premium images{cdnSmall}} artists{enName heName}}}",
-      { ids }, ct);
-    const byId = new Map(t.tracks.map(x => [x.id, x]));
-    const tracks = ids.map(id => byId.get(id)).filter(Boolean).map(x => ({
-      id: x.id,
-      name: x.enName || x.heName || "",
-      heName: x.heName || "",
-      artist: (x.artists || []).map(a => a.enName || a.heName).filter(Boolean).join(", "),
-      duration: Math.round(x.duration || 0),
-      premium: !!(x.album && x.album.premium),
-      image: x.album && x.album.images && x.album.images.cdnSmall || null,
-    }));
-    return json({ tracks });
+    if (path === "/zing/status" && request.method === "GET") {
+      const rec = await zingRecord(env);
+      return zjson({ signedIn: !!rec, email: rec ? rec.email : null });
+    }
+    if (path === "/zing/login" && request.method === "POST") {
+      const b = await request.zjson().catch(() => ({}));
+      const email = String(b.email || "").trim(), password = String(b.password || "");
+      if (!email || !password) return zjson({ error: "enter the email and password" }, 400);
+      const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${ZING_FIREBASE_KEY}`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email, password, returnSecureToken: true }),
+      });
+      const j = await r.zjson().catch(() => ({}));
+      if (!r.ok || !j.refreshToken) return zjson({ error: loginError(j.error && j.error.message || "") }, 401);
+      await zingSaveRecord(env, { email, refresh: j.refreshToken });   // the password is NOT kept
+      zTok = j.idToken; zTokExp = Date.now() + (+j.expiresIn || 3600) * 1000; zTokFor = j.refreshToken;
+      return zjson({ signedIn: true, email });
+    }
+    if (path === "/zing/logout" && request.method === "POST") {
+      await zingSaveRecord(env, null);
+      zTok = null;
+      return zjson({ signedIn: false, email: null });
+    }
+    if (request.method !== "GET") return zjson({ error: "method not allowed" }, 405);
+
+    if (path === "/zing/home") return zjson(await zingHome(env));
+    if (path === "/zing/search") return zjson(await zingSearch(env, url));
+    const m = /^\/zing\/(album|playlist|artist|genre)\/(\d{1,9})$/.exec(path);
+    if (m) return zjson(await zingPage(env, m[1], +m[2]));
+    return zjson({ error: "not found" }, 404);
   } catch (e) {
-    return json({ error: String(e.message || e) }, 502);
+    return zjson({ error: String(e.message || e) }, e.status || 502);
   }
+}
+
+// ---- shapes the page uses ----
+const nameOf = x => ((x && (x.enName || x.heName)) || "").trim();
+const peopleOf = list => (list || []).map(nameOf).filter(Boolean).join(", ");
+const ALBUM = "id enName heName premium albumType artists{enName heName} images{cdnMedium}";
+const albumCard = a => ({ id: a.id, name: nameOf(a), sub: peopleOf(a.artists), image: a.images && a.images.cdnMedium || null,
+                          premium: !!a.premium, type: a.albumType || "" });
+const playlistCard = p => ({ id: p.id, name: nameOf(p), sub: p.playlistTracksCount ? `${p.playlistTracksCount} songs` : "",
+                             image: p.cdnImage || null, premium: !!p.premium });
+const artistCard = a => ({ id: a.id, name: nameOf(a), sub: "", image: a.images && a.images.cdnMedium || null });
+const PLAYLIST = "id enName heName cdnImage playlistTracksCount premium";
+const ARTIST = "id enName heName images{cdnMedium}";
+const trackItem = (t, album) => {
+  const al = t.album || album || {};
+  return { id: t.id, name: nameOf(t), artist: peopleOf(t.artists) || peopleOf(al.artists), duration: Math.round(t.duration || 0),
+           premium: !!al.premium, image: al.images && (al.images.cdnMedium || al.images.cdnSmall) || null };
+};
+const TRACK = "id enName heName duration album{id premium images{cdnMedium} artists{enName heName}} artists{enName heName}";
+
+async function zingHome(env) {
+  const byGenre = id => `albums(take:20,where:{genres:{some:{id:{equals:${id}}}}},orderBy:{releasedAt:desc}){${ALBUM}}`;
+  const d = await zingGql(env, `{
+    newAlbums: ${byGenre(34)}
+    singles: ${byGenre(36)}
+    playlists(take:16,where:{private:{equals:false},featured:{equals:true}},orderBy:{index:{sort:asc}}){${PLAYLIST}}
+    genres(take:80,orderBy:{index:{sort:asc}}){id enName heName icon{gradient imageImages{cdnMedium}}}
+    homeArtists(input:{limit:20}){artist{${ARTIST}}}
+  }`);
+  return {
+    newAlbums: d.newAlbums.map(albumCard),
+    singles: d.singles.map(albumCard),
+    playlists: d.playlists.map(playlistCard),
+    artists: (d.homeArtists || []).map(x => x.artist).filter(Boolean).map(artistCard),
+    genres: d.genres.map(g => ({ id: g.id, name: nameOf(g), image: g.icon && g.icon.imageImages && g.icon.imageImages.cdnMedium || null,
+                                 gradient: g.icon && g.icon.gradient || null })),
+  };
+}
+
+async function zingSearch(env, url) {
+  const q = (url.searchParams.get("q") || "").trim().slice(0, 100);
+  const tab = ["TRACKS", "ALBUMS", "ARTISTS", "PLAYLISTS"].includes(url.searchParams.get("tab")) ? url.searchParams.get("tab") : "TRACKS";
+  if (!q) return { tab, items: [] };
+  const s = await zingGql(env, "query($input:SearchInput!){search(input:$input){hits{id}}}", { input: { term: q, tab, size: 30 } });
+  const ids = s.search.hits.map(h => +h.id).filter(Boolean);
+  if (!ids.length) return { tab, items: [] };
+  const where = "(where:{id:{in:$ids}})";
+  let list, shape;
+  if (tab === "TRACKS")         { list = (await zingGql(env, `query($ids:[Int!]){x:tracks${where}{${TRACK}}}`, { ids })).x;       shape = t => trackItem(t); }
+  else if (tab === "ALBUMS")    { list = (await zingGql(env, `query($ids:[Int!]){x:albums${where}{${ALBUM}}}`, { ids })).x;       shape = albumCard; }
+  else if (tab === "ARTISTS")   { list = (await zingGql(env, `query($ids:[Int!]){x:artists${where}{${ARTIST}}}`, { ids })).x;     shape = artistCard; }
+  else                          { list = (await zingGql(env, `query($ids:[Int!]){x:playlists${where}{${PLAYLIST}}}`, { ids })).x; shape = playlistCard; }
+  const byId = new Map(list.map(x => [x.id, x]));
+  return { tab, items: ids.map(id => byId.get(id)).filter(Boolean).map(shape) };
+}
+
+async function zingPage(env, kind, id) {
+  if (kind === "album") {
+    const d = await zingGql(env, `query($id:Int!){album(where:{id:$id}){id enName heName premium albumType releasedAt
+      images{cdnLarge cdnMedium} artists{id enName heName}
+      tracks(orderBy:{trackNumber:asc}){id enName heName duration artists{enName heName}}}}`, { id });
+    const a = d.album; if (!a) throw Object.assign(new Error("not found"), { status: 404 });
+    return { kind, id: a.id, name: nameOf(a), premium: !!a.premium, type: a.albumType || "",
+             year: a.releasedAt ? a.releasedAt.slice(0, 4) : "",
+             image: a.images && (a.images.cdnLarge || a.images.cdnMedium) || null,
+             artists: (a.artists || []).map(x => ({ id: x.id, name: nameOf(x) })),
+             tracks: a.tracks.map(t => trackItem(t, a)) };
+  }
+  if (kind === "playlist") {
+    const d = await zingGql(env, `query($id:Int!){playlist(where:{id:$id}){${PLAYLIST}
+      playlistTracks(take:300,orderBy:[{trackPosition:asc}]){track{${TRACK}}}}}`, { id });
+    const p = d.playlist; if (!p) throw Object.assign(new Error("not found"), { status: 404 });
+    return { kind, id: p.id, name: nameOf(p), premium: !!p.premium, image: p.cdnImage || null,
+             tracks: p.playlistTracks.map(x => x.track).filter(Boolean).map(t => trackItem(t)) };
+  }
+  if (kind === "artist") {
+    const d = await zingGql(env, `query($id:Int!){artist(where:{id:$id}){id enName heName images{cdnLarge cdnMedium}}
+      albums(take:80,where:{artists:{some:{id:{equals:$id}}}},orderBy:{releasedAt:desc}){${ALBUM}}}`, { id });
+    const a = d.artist; if (!a) throw Object.assign(new Error("not found"), { status: 404 });
+    return { kind, id: a.id, name: nameOf(a), image: a.images && (a.images.cdnLarge || a.images.cdnMedium) || null,
+             albums: d.albums.map(albumCard) };
+  }
+  const d = await zingGql(env, `query($id:Int!){genre(where:{id:$id}){id enName heName icon{gradient imageImages{cdnMedium}}}
+    albums(take:80,where:{genres:{some:{id:{equals:$id}}}},orderBy:{releasedAt:desc}){${ALBUM}}}`, { id });
+  const g = d.genre; if (!g) throw Object.assign(new Error("not found"), { status: 404 });
+  return { kind: "genre", id: g.id, name: nameOf(g), gradient: g.icon && g.icon.gradient || null,
+           image: g.icon && g.icon.imageImages && g.icon.imageImages.cdnMedium || null, albums: d.albums.map(albumCard) };
 }
 
 async function zingPlay(request, url, env) {
   const m = /^\/zing\/p\/(\d{1,9})(\.mp3)?$/.exec(url.pathname);
-  if (!m) return new Response("bad track id", { status: 400 });
+  if (!m || (request.method !== "GET" && request.method !== "HEAD")) return new Response("bad request", { status: 400, headers: cors() });
   const range = request.headers.get("Range");
-  const ct = url.searchParams.get("t");     // sign-in token the page put in the link it gave the speaker
-  if (!ct && !(env.ZING_EMAIL && env.ZING_PASSWORD)) return new Response("sign in to Zing first", { status: 401, headers: cors() });
   try {
     let upstream;
-    for (let attempt = 0; attempt < (ct ? 1 : 2); attempt++) {
-      const token = ct || await zingAuth(env, attempt > 0);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const token = await zingAuth(env, attempt > 0);
       const headers = new Headers({ "User-Agent": "Mozilla/5.0" });
       if (range) headers.set("Range", range);
       // audio-file answers with a redirect to a signed download link; fetch follows it for us
@@ -216,7 +353,9 @@ async function zingPlay(request, url, env) {
         { method: request.method, headers, redirect: "follow" });
       if (upstream.status !== 401 && upstream.status !== 403) break;
     }
-    if (!upstream.ok && upstream.status !== 206) return new Response("zing said " + upstream.status, { status: upstream.status === 403 ? 403 : 502, headers: cors() });
+    if (!upstream.ok && upstream.status !== 206) {
+      return new Response("zing said " + upstream.status, { status: upstream.status === 403 ? 403 : 502, headers: cors() });
+    }
     const out = cors();
     for (const h of ["Content-Type", "Content-Length", "Content-Range", "Accept-Ranges", "Last-Modified", "ETag"]) {
       const v = upstream.headers.get(h);
@@ -226,9 +365,10 @@ async function zingPlay(request, url, env) {
     out.set("Cache-Control", "no-store");
     return new Response(upstream.body, { status: upstream.status, headers: out });
   } catch (e) {
-    return new Response(String(e.message || e), { status: 502, headers: cors() });
+    return new Response(String(e.message || e), { status: e.status || 502, headers: cors() });
   }
 }
+
 
 function json(obj, status = 200) {
   const h = cors();
@@ -237,10 +377,15 @@ function json(obj, status = 200) {
   return new Response(JSON.stringify(obj), { status, headers: h });
 }
 
+function zjson(obj, status = 200) {
+  const h = cors(); h.set("Content-Type", "application/json; charset=utf-8"); h.set("Cache-Control", "no-store");
+  return new Response(JSON.stringify(obj), { status, headers: h });
+}
+
 function cors() {
   return new Headers({
     "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Headers": "Range, Authorization",
+    "Access-Control-Allow-Headers": "Range, Content-Type",
     "Access-Control-Expose-Headers": "Content-Length, Content-Range, Accept-Ranges",
   });
 }

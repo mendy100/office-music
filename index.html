@@ -198,10 +198,85 @@
   .ozbar input { flex: 1 1 260px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px;
     background: var(--soft); color: var(--ink); font: inherit; font-size: 16px; }
   .ozinfo { color: var(--muted); font-size: 13px; }
-  .zlogin { display: grid; gap: 8px; max-width: 360px; }
-  .zlogin[hidden], #zmain[hidden] { display: none; }
-  .zlogin input { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font: inherit; background: var(--bg); color: var(--ink); }
-  #zmain .ozinfo { margin-bottom: 10px; }
+  /* Zing tab: its own purple look */
+  #zsec { --zp: #a326d6; --zpd: #7d1aa3; --zink: #2d0a40; --zmuted: #7a6a86; --zsoft: #f6e6fb; --zline: #ecd5f5; --zbg: #fdf8ff; --zcard: #fff; }
+  @media (prefers-color-scheme: dark) {
+    #zsec { --zp: #c45af2; --zpd: #a63fd6; --zink: #f5e9fb; --zmuted: #b9a3c7; --zsoft: #2c1639; --zline: #43245a; --zbg: #1a0c24; --zcard: #23102f; }
+  }
+  .zwrap { background: var(--zbg); color: var(--zink); border-radius: 20px; padding: 18px; min-height: 320px; font-family: inherit; }
+  .zwrap [hidden] { display: none !important; }
+  .zwrap button { font: inherit; color: inherit; cursor: pointer; }
+  .zmuted { color: var(--zmuted); }
+  .zmsg { padding: 28px 8px; text-align: center; color: var(--zmuted); }
+  .zfoot { margin-top: 18px; font-size: 12px; color: var(--zmuted); }
+  .zfoot a, .zlink { color: var(--zp); text-decoration: none; }
+  .zlogo { font-weight: 800; font-size: 34px; letter-spacing: -1px; color: var(--zp); background: none; border: 0; padding: 0; text-align: left; }
+  .zlogo.small { font-size: 26px; }
+  .zlogincard { max-width: 420px; margin: 18px auto; background: var(--zcard); border: 1px solid var(--zline); border-radius: 24px; padding: 28px; display: grid; gap: 12px; }
+  .zlogincard h2 { margin: 6px 0 0; font-size: 30px; font-weight: 800; }
+  .zlogincard p { margin: 0 0 6px; font-size: 14px; }
+  .zlogincard label { display: grid; gap: 6px; font-weight: 700; font-size: 14px; }
+  .zwrap input { font: inherit; color: var(--zink); background: var(--zsoft); border: 2px solid transparent; border-radius: 14px; padding: 13px 16px; width: 100%; outline: none; }
+  .zwrap input:focus { border-color: var(--zp); }
+  .zbtn { background: var(--zp); color: #fff !important; border: 0; border-radius: 999px; padding: 14px 20px; font-weight: 800; font-size: 16px; }
+  .zbtn:hover { background: var(--zpd); }
+  .zbtn:disabled { opacity: .6; cursor: default; }
+  .zerr { color: #d1344b; font-size: 14px; min-height: 1.2em; }
+  .zbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  .zbar input { flex: 1 1 260px; width: auto; border-radius: 999px; }
+  .zacct { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--zmuted); margin-inline-start: auto; }
+  .zghost { background: var(--zsoft); border: 0; border-radius: 999px; padding: 8px 14px; font-weight: 700; font-size: 14px; }
+  .zghost:hover { background: var(--zline); }
+  .zh { font-size: 22px; font-weight: 800; margin: 24px 0 12px; }
+  .zscroll { display: flex; gap: 16px; overflow-x: auto; padding-bottom: 10px; scrollbar-width: thin; }
+  .zgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 18px 16px; margin-top: 14px; }
+  .zcard { flex: none; width: 150px; background: none; border: 0; padding: 0; text-align: left; }
+  .zgrid .zcard { width: auto; }
+  .zcard:hover .zimg { transform: translateY(-3px); box-shadow: 0 8px 20px rgba(120, 30, 160, .25); }
+  .zimg, .zcover, .zthumb { position: relative; background: var(--zsoft); overflow: hidden; }
+  .zimg { aspect-ratio: 1; border-radius: 16px; transition: transform .15s, box-shadow .15s; }
+  .zimg img, .zcover img, .zthumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .zcard.round .zimg { border-radius: 50%; }
+  .zname { font-weight: 700; margin-top: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .zsub { font-size: 13px; color: var(--zmuted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.2em; }
+  .zbadge { position: absolute; top: 8px; left: 8px; background: var(--zp); color: #fff; font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 7px; }
+  .zbadge.inline { position: static; }
+  .zgenres { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+  .zgenre { position: relative; overflow: hidden; height: 90px; border: 0; border-radius: 16px; background: var(--zp) center / cover; color: #fff !important; text-align: left; padding: 12px 14px; font-weight: 800; text-shadow: 0 1px 4px rgba(0,0,0,.45); }
+  .zgenre span { position: relative; z-index: 1; display: block; max-width: 70%; line-height: 1.2; }
+  .zgenre img { position: absolute; right: -8px; bottom: -8px; width: 62px; height: 62px; object-fit: cover; border-radius: 12px; transform: rotate(20deg); opacity: .95; }
+  .zgenre:hover { filter: brightness(1.08); }
+  .zchips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  .zchip { background: var(--zsoft); border: 0; border-radius: 999px; padding: 8px 16px; font-weight: 700; }
+  .zchip.on { background: var(--zp); color: #fff !important; }
+  .zhead { display: flex; gap: 22px; align-items: flex-end; flex-wrap: wrap; padding: 6px 0 18px; border-radius: 18px; }
+  .zhead.genre { padding: 22px; background: var(--zp) center / cover; color: #fff; text-shadow: 0 1px 6px rgba(0,0,0,.5); }
+  .zcover { width: 190px; height: 190px; border-radius: 18px; flex: none; box-shadow: 0 8px 24px rgba(120, 30, 160, .25); }
+  .zcover.round { border-radius: 50%; }
+  .zinfo { min-width: 0; flex: 1 1 240px; }
+  .zkind { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: var(--zmuted); }
+  .zhead.genre .zkind { color: #fff; }
+  .zpagetitle { margin: 4px 0 6px; font-size: 34px; font-weight: 800; line-height: 1.1; }
+  .zby { font-weight: 700; }
+  .zmeta { color: var(--zmuted); font-size: 14px; margin-top: 6px; }
+  .zhead.genre .zmeta { color: #fff; }
+  .ztracks { display: grid; gap: 2px; margin-top: 8px; }
+  .ztrack { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 14px; cursor: pointer; }
+  .ztrack:hover { background: var(--zsoft); }
+  .ztrack.on { background: var(--zsoft); color: var(--zp); }
+  .znum { width: 28px; text-align: center; color: var(--zmuted); font-variant-numeric: tabular-nums; flex: none; }
+  .zthumb { width: 46px; height: 46px; border-radius: 10px; flex: none; }
+  .zmain { flex: 1; min-width: 0; }
+  .ztitle { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .zartist { font-size: 13px; color: var(--zmuted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .zdur { color: var(--zmuted); font-size: 13px; font-variant-numeric: tabular-nums; flex: none; }
+  .zplay { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--zp); color: #fff !important; display: grid; place-items: center; }
+  .zplay svg { width: 13px; height: 13px; margin-left: 2px; }
+  .zplay:hover { background: var(--zpd); }
+  .zplay .ic-pause, .ztrack.on .zplay .ic-play { display: none; }
+  .ztrack.on .zplay .ic-pause { display: block; }
+  .zlink { background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: var(--zp); cursor: pointer; }
+  .zlink:hover { text-decoration: underline; }
   .ozlist { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .ozrow { border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
   .ozhead { display: flex; align-items: center; gap: 12px; padding: 10px 12px; cursor: pointer; }
@@ -562,7 +637,7 @@ function render(s) {
     $('voln').textContent = s.volume;
   }
   document.querySelectorAll('.card').forEach(c => c.classList.toggle('on', c.dataset.url === current));
-  document.querySelectorAll('.ozrec, .zrow').forEach(e => e.classList.toggle('on', e.dataset.url === current));
+  document.querySelectorAll('.ozrec, .ztrack').forEach(e => e.classList.toggle('on', e.dataset.url === current));
   if (typeof paintPlayer === 'function' && $('np')) paintPlayer();
 }
 
@@ -580,6 +655,7 @@ async function playEntry(c, el) {
     mi.streamType = (c.custom === 'oitzer' || c.custom === 'zing' || c.file) ? chrome.cast.media.StreamType.BUFFERED : chrome.cast.media.StreamType.LIVE;
     const md = new chrome.cast.media.MusicTrackMediaMetadata();
     md.title = c.name; md.artist = c.artist || (c.custom ? '' : 'Yiddish24');
+    if (c.image && /^https?:/.test(c.image)) md.images = [new chrome.cast.Image(c.image)];
     mi.metadata = md;
     mi.customData = { by: myName() };
     const req = new chrome.cast.media.LoadRequest(mi);
@@ -1001,6 +1077,7 @@ async function playAlbum(songs, start, el) {
       mi.streamType = chrome.cast.media.StreamType.BUFFERED;
       const md = new chrome.cast.media.MusicTrackMediaMetadata();
       md.title = c.name; md.artist = c.artist;
+      if (c.image && /^https?:/.test(c.image)) md.images = [new chrome.cast.Image(c.image)];
       mi.metadata = md;
       mi.customData = { by };
       const it = new chrome.cast.media.QueueItem(mi);
@@ -1022,87 +1099,195 @@ async function playAlbum(songs, start, el) {
   render(makeStatus());
 }
 
-// ---- Zing (zingmusic.app): search its catalog and play tracks through the relay ----
-// The person signs in with their own Zing login. The password is sent only to Zing (Google sign-in), never to the relay
-// or GitHub, and is not kept: only a refresh token is saved, in this Chrome. The relay gets a short-lived token.
+// ---- Zing (zingmusic.app): browse its catalog and play tracks on the speaker through the relay ----
+// One Zing login is shared by the whole office. It is kept on the relay (Cloudflare), not in this page or repo:
+// whoever signs in (or out) here changes it for everyone.
 const ZING_RELAY = 'https://oitzer-relay.mendy-041.workers.dev/zing/';
-const ZING_KEY = 'AIzaSyByyRIbRvi6MLOjfWqdv73B88x2QsVkOZA';      // Zing's public web key (it's in their page source)
-const ZING_LOGIN_KEY = 'officeMusicZing';
-let zTimer = null, zSeq = 0, zTok = null;
+const Z = { status: null, cur: { type: 'home' }, stack: [], home: null, seq: 0 };
+let zTimer = null;
+const zel = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const zDur = s => s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '';
 
-function zLogin() { try { return JSON.parse(localStorage.getItem(ZING_LOGIN_KEY)); } catch (e) { return null; } }
-function zSaveLogin(v) { try { v ? localStorage.setItem(ZING_LOGIN_KEY, JSON.stringify(v)) : localStorage.removeItem(ZING_LOGIN_KEY); } catch (e) {} }
-const zErr = m => /INVALID_LOGIN|INVALID_PASSWORD|EMAIL_NOT_FOUND|INVALID_EMAIL/.test(m) ? 'פארקערטער אימעיל אדער פאסווארט'
-                  : /TOO_MANY/.test(m) ? 'צו פיל פרובירט, פרובירט שפעטער' : m;
-
-async function zingSignIn(email, password) {
-  const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${ZING_KEY}`, {
-    method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ email, password, returnSecureToken: true }) });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok || !j.idToken) throw new Error(zErr(j.error && j.error.message || String(r.status)));
-  zSaveLogin({ email, refresh: j.refreshToken });
-  zTok = { token: j.idToken, exp: Date.now() + (+j.expiresIn || 3600) * 1000 };
-}
-
-async function zingToken() {                       // a valid sign-in token, refreshed when it is about to expire
-  if (zTok && Date.now() < zTok.exp - 5 * 60 * 1000) return zTok.token;
-  const l = zLogin();
-  if (!l || !l.refresh) throw new Error('נישט אריינגעלאגירט');
-  const r = await fetch(`https://securetoken.googleapis.com/v1/token?key=${ZING_KEY}`, {
-    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(l.refresh) });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok || !j.id_token) { zSaveLogin(null); zTok = null; zingPaint(); throw new Error('דער לאגין איז אפגעלאפן, לאגירט ארײַן נאכאמאל'); }
-  zTok = { token: j.id_token, exp: Date.now() + (+j.expires_in || 3600) * 1000 };
-  if (j.refresh_token && j.refresh_token !== l.refresh) zSaveLogin({ email: l.email, refresh: j.refresh_token });
-  return zTok.token;
-}
-
-function zingPaint() {                             // sign-in form, or the search box once signed in
-  const l = zLogin();
-  $('zlogin').hidden = !!l; $('zmain').hidden = !l;
-  if (l) $('zwho').textContent = l.email;
-  else { $('zbody').innerHTML = ''; $('zq').value = ''; $('zinfo').textContent = 'זוכט א ליד, קינסטלער אדער ניגון'; }
-}
-
-async function zingSearch(q) {
-  const seq = ++zSeq, body = $('zbody'), info = $('zinfo');
-  if (!q) { body.innerHTML = ''; info.textContent = 'זוכט א ליד, קינסטלער אדער ניגון'; return; }
-  info.textContent = 'זוכט…';
-  let data;
+async function zapi(path, body) {
+  let r;
   try {
-    const r = await fetch(ZING_RELAY + 'search?q=' + encodeURIComponent(q), { headers: { Authorization: 'Bearer ' + await zingToken() } });
-    data = await r.json();
-    if (!r.ok) throw new Error(data.error || r.status);
-  } catch (e) { if (seq === zSeq) info.textContent = 'האט נישט געקענט זוכן: ' + e.message; return; }
-  if (seq !== zSeq) return;                       // a newer search is already running
-  body.innerHTML = '';
-  info.textContent = data.tracks.length ? '' : 'גארנישט געטראפן';
-  const box = document.createElement('div'); box.className = 'ozlist';
-  data.tracks.forEach(t => box.appendChild(zingRow(t)));
-  body.appendChild(box);
+    r = await fetch(ZING_RELAY + path, body === undefined ? undefined
+      : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  } catch (e) { throw new Error("Can't reach the music relay"); }
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401 && path !== 'login') { Z.status = { signedIn: false, email: null }; Z.home = null; zPaint(); }   // login was removed or expired
+  if (!r.ok) throw new Error(j.error || 'Error ' + r.status);
+  return j;
+}
+
+function zPaint() {
+  const s = Z.status;
+  $('zloading').hidden = !!s;
+  $('zlogin').hidden = !s || s.signedIn;
+  $('zapp').hidden = !(s && s.signedIn);
+  if (s && s.signedIn) $('zwho').textContent = s.email || '';
+}
+
+async function zOpen() {                      // runs when the Zing tab is opened
+  try { Z.status = await zapi('status'); } catch (e) { $('zloading').hidden = false; $('zloading').textContent = e.message; return; }
+  zPaint();
+  if (Z.status.signedIn) zShow();
+}
+
+function zGo(view, push = true) {
+  if (push) Z.stack.push(Z.cur);
+  Z.cur = view; zShow();
+}
+function zBack() { Z.cur = Z.stack.pop() || { type: 'home' }; $('zq').value = Z.cur.type === 'search' ? Z.cur.q : ''; zShow(); }
+
+async function zShow() {
+  const seq = ++Z.seq, body = $('zbody'), v = Z.cur;
+  $('zback').hidden = !Z.stack.length;
+  body.replaceChildren(zel('div', 'zmsg', 'Loading…'));
+  try {
+    let node;
+    if (v.type === 'home') node = zHomeView(Z.home ||= await zapi('home'));
+    else if (v.type === 'search') node = await zSearchView(v);
+    else node = zPageView(await zapi(`${v.type}/${v.id}`));
+    if (seq !== Z.seq) return;                 // a newer page was requested meanwhile
+    body.replaceChildren(node);
+  } catch (e) {
+    if (seq === Z.seq && Z.status && Z.status.signedIn) body.replaceChildren(zel('div', 'zmsg', e.message));
+  }
+  if (seq !== Z.seq) return;
+  const top = $('zsec').getBoundingClientRect().top;
+  if (top < 0) window.scrollBy(0, top - 130);
   if (lastStatus) render(lastStatus);
 }
 
-function zingRow(t) {
+// a cover picture; the soft purple square shows until (or instead of) the image
+function zImg(url, cls) {
+  const d = zel('div', cls);
+  if (url) { const i = new Image(); i.alt = ''; i.loading = 'lazy'; i.src = url; i.onerror = () => i.remove(); d.appendChild(i); }
+  return d;
+}
+
+function zCard(it, kind, round) {
+  const b = zel('button', 'zcard' + (round ? ' round' : ''));
+  b.type = 'button';
+  const pic = zImg(it.image, 'zimg');
+  if (it.premium) pic.appendChild(zel('span', 'zbadge', 'Z+'));
+  b.append(pic, zel('div', 'zname', it.name), zel('div', 'zsub', it.sub || ''));
+  b.onclick = () => zGo({ type: kind, id: it.id });
+  return b;
+}
+
+function zSection(title, items, kind, round) {
+  const s = zel('section', 'zsection');
+  s.appendChild(zel('h3', 'zh', title));
+  const row = zel('div', 'zscroll');
+  items.forEach(it => row.appendChild(zCard(it, kind, round)));
+  s.appendChild(row);
+  return s;
+}
+
+function zHomeView(h) {
+  const page = zel('div', 'zpage');
+  if (h.newAlbums.length) page.appendChild(zSection('New Albums', h.newAlbums, 'album'));
+  if (h.singles.length) page.appendChild(zSection('New Singles', h.singles, 'album'));
+  if (h.playlists.length) page.appendChild(zSection('Featured Playlists', h.playlists, 'playlist'));
+  if (h.artists.length) page.appendChild(zSection('Artists', h.artists, 'artist', true));
+  if (h.genres.length) {
+    const s = zel('section', 'zsection');
+    s.appendChild(zel('h3', 'zh', 'Browse all'));
+    const grid = zel('div', 'zgenres');
+    h.genres.forEach(g => {
+      const b = zel('button', 'zgenre'); b.type = 'button';
+      if (g.gradient) b.style.backgroundImage = `url("${g.gradient}")`;
+      b.appendChild(zel('span', null, g.name));
+      if (g.image) { const i = new Image(); i.alt = ''; i.loading = 'lazy'; i.src = g.image; i.onerror = () => i.remove(); b.appendChild(i); }
+      b.onclick = () => zGo({ type: 'genre', id: g.id });
+      grid.appendChild(b);
+    });
+    s.appendChild(grid); page.appendChild(s);
+  }
+  return page;
+}
+
+const Z_TABS = [['TRACKS', 'Songs'], ['ALBUMS', 'Albums'], ['ARTISTS', 'Artists'], ['PLAYLISTS', 'Playlists']];
+async function zSearchView(v) {
+  const wrap = zel('div', 'zpage');
+  const chips = zel('div', 'zchips');
+  Z_TABS.forEach(([key, label]) => {
+    const c = zel('button', 'zchip' + (key === v.tab ? ' on' : ''), label); c.type = 'button';
+    c.onclick = () => zGo({ ...v, tab: key }, false);
+    chips.appendChild(c);
+  });
+  wrap.appendChild(chips);
+  const d = await zapi(`search?q=${encodeURIComponent(v.q)}&tab=${v.tab}`);
+  if (!d.items.length) wrap.appendChild(zel('div', 'zmsg', `Nothing found for "${v.q}"`));
+  else if (v.tab === 'TRACKS') wrap.appendChild(zTrackList(d.items, false));
+  else {
+    const kind = { ALBUMS: 'album', ARTISTS: 'artist', PLAYLISTS: 'playlist' }[v.tab];
+    const grid = zel('div', 'zgrid');
+    d.items.forEach(it => grid.appendChild(zCard(it, kind, v.tab === 'ARTISTS')));
+    wrap.appendChild(grid);
+  }
+  return wrap;
+}
+
+const zSong = t => {
   const c = { url: `${ZING_RELAY}p/${t.id}.mp3`, name: t.name, artist: t.artist, custom: 'zing', image: t.image };
-  const row = document.createElement('div'); row.className = 'ozrow zrow'; row.dataset.url = c.url;
-  row.innerHTML = `<div class="ozhead"><button class="ozplay" title="שפיל אויפן ספיקער">${PLAY_ICON}</button>
-    <div class="ozmain"><div class="oztitle"></div><div class="ozmeta"></div></div><div class="ozcount"></div></div>`;
-  row.querySelector('.oztitle').textContent = t.name;
-  row.querySelector('.ozmeta').textContent = t.artist;
-  const dur = t.duration ? `${Math.floor(t.duration / 60)}:${String(t.duration % 60).padStart(2, '0')}` : '';
-  row.querySelector('.ozcount').textContent = [t.premium ? 'Z+' : '', dur].filter(Boolean).join(' · ');
-  row.querySelector('.ozhead').onclick = async () => {
-    if (row.dataset.url === current) return $('stop').click();
-    try {                                            // the speaker's link carries a fresh sign-in token
-      c.url = `${ZING_RELAY}p/${t.id}.mp3?t=${encodeURIComponent(await zingToken())}`;
-    } catch (e) { return toast(e.message); }
-    row.dataset.url = c.url; byUrl[c.url] = c;
-    playEntry(c, row);
-  };
+  byUrl[c.url] = c;
+  return c;
+};
+
+// queue=true (album / playlist pages): clicking a song queues the whole list, so next / previous / "Up next" work.
+// Search results play just the one song.
+function zTrackList(tracks, numbered, queue) {
+  const list = zel('div', 'ztracks');
+  const songs = tracks.map(zSong);
+  tracks.forEach((t, i) => list.appendChild(zTrackRow(t, songs[i], numbered ? i + 1 : 0, queue ? songs : null, i)));
+  return list;
+}
+
+function zTrackRow(t, c, num, songs, index) {
+  const row = zel('div', 'ztrack'); row.dataset.url = c.url;
+  const lead = num ? zel('span', 'znum', String(num)) : zImg(t.image, 'zthumb');
+  const main = zel('div', 'zmain'); main.append(zel('div', 'ztitle', t.name), zel('div', 'zartist', t.artist));
+  const play = zel('button', 'zplay'); play.type = 'button'; play.title = 'Play on the speaker'; play.innerHTML = PLAY_ICON;
+  row.append(lead, main, t.premium ? zel('span', 'zbadge inline', 'Z+') : zel('span'), zel('span', 'zdur', zDur(t.duration)), play);
+  row.onclick = () => (c.url === current ? $('stop').click() : songs ? playAlbum(songs, index, row) : playEntry(c, row));
   return row;
+}
+
+// album / playlist / artist / genre pages
+function zPageView(d) {
+  const page = zel('div', 'zpage');
+  const head = zel('div', 'zhead ' + d.kind);
+  if (d.kind === 'genre' && d.gradient) head.style.backgroundImage = `url("${d.gradient}")`;
+  head.appendChild(zImg(d.image, d.kind === 'artist' ? 'zcover round' : 'zcover'));
+  const info = zel('div', 'zinfo');
+  info.appendChild(zel('div', 'zkind', d.kind === 'album' ? (/\(single\)/i.test(d.name) ? 'Single' : 'Album')
+                      : d.kind === 'playlist' ? 'Playlist' : d.kind === 'artist' ? 'Artist' : 'Category'));
+  info.appendChild(zel('h2', 'zpagetitle', d.name));
+  if (d.artists && d.artists.length) {
+    const by = zel('div', 'zby');
+    d.artists.forEach((a, i) => {
+      if (i) by.append(', ');
+      const l = zel('button', 'zlink', a.name); l.type = 'button'; l.onclick = () => zGo({ type: 'artist', id: a.id });
+      by.appendChild(l);
+    });
+    info.appendChild(by);
+  }
+  const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+  const meta = [d.year, d.tracks ? n(d.tracks.length, 'song', 'songs') : '', d.albums ? n(d.albums.length, 'album', 'albums') : '',
+                d.premium ? 'Z+ premium' : ''].filter(Boolean).join(' · ');
+  if (meta) info.appendChild(zel('div', 'zmeta', meta));
+  head.appendChild(info);
+  page.appendChild(head);
+  if (d.tracks) page.appendChild(d.tracks.length ? zTrackList(d.tracks, d.kind === 'album', true) : zel('div', 'zmsg', 'No songs'));
+  if (d.albums) {
+    const grid = zel('div', 'zgrid');
+    d.albums.forEach(a => grid.appendChild(zCard(a, 'album')));
+    page.appendChild(d.albums.length ? grid : zel('div', 'zmsg', 'No albums'));
+  }
+  return page;
 }
 
 // ---- speaker player: play/pause, seek, next/previous, Now Playing screen ----
@@ -1323,6 +1508,7 @@ $('who').addEventListener('change', myName);
       tab = key; tabs.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === t)); applyFilter();
       if (key === 'oitzer') { if (!ozCurrent) ozShow({ type: 'home' }, false); else ozRender(); }
       if (key === 'drive') driveRender();
+      if (key === 'zing') zOpen();
     };
     tabs.appendChild(t);
   };
@@ -1339,32 +1525,57 @@ $('who').addEventListener('change', myName);
   $('driveadd').onclick = driveAddFolder;
   addTab('zing', 'Zing');
   const zs = document.createElement('section'); zs.id = 'zsec'; zs.dataset.group = 'zing'; zs.hidden = true;
-  zs.innerHTML = `<h2>Zing</h2>
-    <form id="zlogin" class="zlogin" hidden autocomplete="on">
-      <div class="ozinfo">לאגירט ארײַן מיט אײַער Zing אקאונט. דער פאסווארט ווערט נישט אפגעהיט, נאר דער לאגין אין דעם Chrome.</div>
-      <input id="zemail" type="email" name="email" placeholder="אימעיל" autocomplete="username" required>
-      <input id="zpass" type="password" name="password" placeholder="פאסווארט" autocomplete="current-password" required>
-      <button class="ozbackbtn" id="zgo" type="submit">לאגירט ארײַן</button>
-      <span class="ozinfo" id="zerr" role="alert"></span>
-    </form>
-    <div id="zmain" hidden>
-      <div class="ozbar"><input id="zq" placeholder="זוכט א ליד אדער קינסטלער…" autocomplete="off">
-      <span class="ozinfo" id="zinfo">זוכט א ליד, קינסטלער אדער ניגון</span></div>
-      <div class="ozinfo"><span id="zwho"></span> · <a href="#" id="zout">אויסלאגירן</a></div>
+  zs.innerHTML = `<div class="zwrap" dir="ltr">
+    <div class="zmsg" id="zloading">Loading…</div>
+    <div id="zlogin" hidden>
+      <form id="zform" class="zlogincard" autocomplete="on">
+        <div class="zlogo">zing</div>
+        <h2>Sign in</h2>
+        <p class="zmuted">Use the office's Zing account. Once someone signs in, everyone using this page can play Zing. The password isn't stored.</p>
+        <label>Email<input id="zemail" type="email" name="email" placeholder="name@example.com" autocomplete="username" required></label>
+        <label>Password<input id="zpass" type="password" name="password" autocomplete="current-password" required></label>
+        <button class="zbtn" id="zgo" type="submit">Sign in</button>
+        <div class="zerr" id="zerr" role="alert"></div>
+      </form>
     </div>
-    <div id="zbody"></div>
-    <div class="ozinfo" style="margin-top:14px">מוזיק פון <a href="https://zingmusic.app/" target="_blank" rel="noopener">zingmusic.app</a> · Z+ = פרעמיום</div>`;
+    <div id="zapp" hidden>
+      <div class="zbar">
+        <button class="zghost" id="zback" type="button" hidden title="Back">←</button>
+        <button class="zlogo small" id="zhome" type="button" title="Home">zing</button>
+        <input id="zq" type="search" placeholder="What would you like to hear?" autocomplete="off">
+        <div class="zacct"><span id="zwho"></span><button class="zghost" id="zout" type="button">Sign out</button></div>
+      </div>
+      <div id="zbody"></div>
+    </div>
+    <div class="zfoot">Music from <a href="https://zingmusic.app/" target="_blank" rel="noopener">zingmusic.app</a> · Z+ = premium</div>
+  </div>`;
   root.appendChild(zs);
-  $('zq').addEventListener('input', () => { clearTimeout(zTimer); zTimer = setTimeout(() => zingSearch($('zq').value.trim()), 350); });
-  $('zlogin').addEventListener('submit', async e => {
+  $('zq').addEventListener('input', () => {
+    clearTimeout(zTimer);
+    zTimer = setTimeout(() => {
+      const q = $('zq').value.trim();
+      if (!q) { Z.stack = []; Z.cur = { type: 'home' }; return zShow(); }
+      zGo({ type: 'search', q, tab: Z.cur.type === 'search' ? Z.cur.tab : 'TRACKS' }, Z.cur.type !== 'search');
+    }, 350);
+  });
+  $('zback').onclick = zBack;
+  $('zhome').onclick = () => { $('zq').value = ''; Z.stack = []; Z.cur = { type: 'home' }; zShow(); };
+  $('zform').addEventListener('submit', async e => {
     e.preventDefault();
     const go = $('zgo'); go.disabled = true; $('zerr').textContent = '';
-    try { await zingSignIn($('zemail').value.trim(), $('zpass').value); $('zpass').value = ''; zingPaint(); $('zq').focus(); }
-    catch (err) { $('zerr').textContent = err.message; }
+    try {
+      Z.status = await zapi('login', { email: $('zemail').value.trim(), password: $('zpass').value });
+      $('zpass').value = ''; Z.home = null; Z.stack = []; Z.cur = { type: 'home' };
+      zPaint(); zShow();
+    } catch (err) { $('zerr').textContent = err.message; }
     go.disabled = false;
   });
-  $('zout').onclick = e => { e.preventDefault(); zSaveLogin(null); zTok = null; zingPaint(); };
-  zingPaint();
+  $('zout').onclick = async () => {
+    if (!confirm('Sign out of Zing? This signs out everyone in the office until someone signs in again.')) return;
+    try { Z.status = await zapi('logout', {}); } catch (err) { return toast(err.message); }
+    Z.home = null; Z.stack = []; Z.cur = { type: 'home' }; $('zq').value = '';
+    zPaint();
+  };
   const oz = document.createElement('section'); oz.id = 'ozsec'; oz.dataset.group = 'oitzer'; oz.hidden = true;
   oz.innerHTML = `<h2>אוצר הניגונים</h2>
     <div class="ozbar"><button class="ozbackbtn" id="ozback" hidden>→ צוריק</button>
