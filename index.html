@@ -271,6 +271,15 @@
   .dv-kindtag { position: absolute; left: 8px; bottom: 8px; z-index: 2; font-size: 11px; font-weight: 800; letter-spacing: .05em;
     background: #fff; border: 2px solid var(--line); border-radius: 6px; padding: 1px 6px; }
 
+  /* ---- where it's playing from ---- */
+  .srcbadge { display: inline-block; font-size: 11px; font-weight: 800; letter-spacing: .03em; padding: 1px 7px; border-radius: 6px;
+    border: 2px solid var(--line); margin-inline-end: 6px; color: #1d1b19; vertical-align: 1px; white-space: nowrap; }
+  .srcbadge[hidden] { display: none; }
+  .src-y24 { background: #9cc3ff; } .src-drv { background: #9be3b0; } .src-oz { background: #d5b8ff; }
+  .src-zng { background: #ffb3d1; } .src-mine { background: #ffe08a; } .src-oth { background: #e2dcd6; }
+  .qtx .srcbadge { margin-top: 3px; font-size: 10px; }
+  #npsrc { margin: 6px 0 2px; }
+
   /* ---- favorites ---- */
   .favbtn { border: 0; background: none; color: var(--muted); width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
     cursor: pointer; flex: none; padding: 0; }
@@ -610,7 +619,7 @@
       <div class="info" dir="auto">
         <div class="t" id="title">פארבינדט…</div>
         <div class="s" id="artist"></div>
-        <div class="s c"><span class="dot" id="dot"></span><span id="sub">Office speaker</span></div>
+        <div class="s c"><span class="dot" id="dot"></span><span class="srcbadge" id="srcbadge" hidden></span><span id="sub">Office speaker</span></div>
       </div>
       <button class="favbtn barfav" id="barfav" type="button" title="Favorite this song" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.4-4.5-9.4-9C1.2 8.1 3.3 4.5 7 4.5c2.1 0 3.6 1.1 5 2.8 1.4-1.7 2.9-2.8 5-2.8 3.7 0 5.8 3.6 4.4 7-2 4.5-9.4 9-9.4 9z"/></svg></button>
     </div>
@@ -749,7 +758,7 @@ function makeStatus() {
   if (!player || !player.isConnected) return { app: null, url: null, by: null, volume: 0, connected: false };
   // 1) the media this Chrome is attached to right now (updates immediately after switching channels)
   const sess = liveSession();
-  const ms = sess && sess.getMediaSession ? sess.getMediaSession() : null;
+  const ms = currentMedia(sess);
   const msLive = ms && ms.media && ms.playerState && ms.playerState !== chrome.cast.media.PlayerState.IDLE;
   // 2) otherwise what RemotePlayer / the raw session know
   const em = msLive || player.isMediaLoaded ? null : existingMedia();
@@ -806,6 +815,15 @@ window.__onGCastApiAvailable = ok => {
 
 let stoppedText = null;      // speaker status text at the moment we pressed Stop
 let justPlayed = null;       // { url, by, at } of the channel this person just clicked
+let queueMedia = null;       // the album / list this page started on the speaker (a Cast queue)
+
+// the media playing on the speaker: Cast's own tracker, or the queue this page started
+function currentMedia(sess) {
+  const own = sess && sess.getMediaSession ? sess.getMediaSession() : null;
+  if (own && own.media) return own;
+  if (queueMedia && queueMedia.media && sess && queueMedia.sessionId === sess.getSessionObj().sessionId) return queueMedia;
+  return own;
+}
 let volLockUntil = 0;        // after a volume change, trust our slider for a moment
 
 function liveSession() {
@@ -1035,6 +1053,7 @@ async function ozRender() {
   else if (v.type === 'list') ozResults(body, songs.filter(s => ozValues(s, v.kind).includes(v.value)), v.value, OZ_KINDS[v.kind]);
   else if (v.type === 'cat') ozChips(body, OZ_KINDS[v.kind], v.kind, ozCounts(songs, v.kind), false);
   else if (v.type === 'nigun') await ozNigun(body, v.song);
+  routeSync();
   if (lastStatus) render(lastStatus);
   const top = $('ozsec').getBoundingClientRect().top;
   if (top < 70) $('channels').scrollBy(0, top - 80);
@@ -1329,6 +1348,7 @@ async function driveRender() {
   else { driveView = { type: 'home' }; driveHomeView(body); }
   body.prepend(tagInfo);
   if (lastStatus) render(lastStatus);
+  routeSync();
   // read artists/titles/covers for songs we haven't seen yet, then show them
   driveLoadTags().then(changed => { if (changed) driveRender(); });
 }
@@ -1648,7 +1668,9 @@ async function playAlbum(songs, start, el) {
     const req = new chrome.cast.media.QueueLoadRequest(items);
     req.startIndex = start;
     req.repeatMode = chrome.cast.media.RepeatMode.OFF;
-    await new Promise((ok, fail) => session.getSessionObj().queueLoad(req, ok, fail));
+    // keep hold of the album we started: Cast's own "now playing" tracker doesn't notice a queue until the page reloads
+    queueMedia = await new Promise((ok, fail) => session.getSessionObj().queueLoad(req, ok, fail));
+    if (queueMedia && queueMedia.addUpdateListener) queueMedia.addUpdateListener(() => render(makeStatus()));
     stoppedText = null;
     justPlayed = { url: songs[start].url, by, at: Date.now() };
     hookSession();
@@ -1712,6 +1734,7 @@ async function zShow() {
     else node = zPageView(await zapi(`${v.type}/${v.id}`));
     if (seq !== Z.seq) return;                 // a newer page was requested meanwhile
     body.replaceChildren(node);
+    routeSync();
   } catch (e) {
     if (seq === Z.seq && Z.status && Z.status.signedIn) body.replaceChildren(zel('div', 'zmsg', e.message));
   }
@@ -1894,7 +1917,7 @@ let seekingUntil = 0;
 
 function mediaSession() {
   const s = liveSession && liveSession();
-  return s && s.getMediaSession ? s.getMediaSession() : null;
+  return s ? currentMedia(s) : null;
 }
 
 function playbackInfo() {
@@ -1935,7 +1958,30 @@ function paintPlayer() {
   if (!$('np').hidden) paintNowPlaying(p);
 }
 
+// where the song on the speaker comes from (label + color)
+const SOURCES = {
+  y24: ['Yiddish24', 'y24'], drive: ['Google Drive', 'drv'], oitzer: ['אוצר הניגונים', 'oz'],
+  zing: ['Zing', 'zng'], mine: ['My stream', 'mine'], other: ['Other device', 'oth'],
+};
+function sourceOf(url) {
+  if (!url) return null;
+  const ch = byUrl[url] || {};
+  if (ch.custom === 'drive' || /\.workers\.dev\/d\//.test(url) || /drive\.(usercontent\.)?google/.test(url)) return SOURCES.drive;
+  if (ch.custom === 'oitzer' || /\.workers\.dev\/r\//.test(url) || /oitzerhanigunim/.test(url)) return SOURCES.oitzer;
+  if (ch.custom === 'zing' || /\/zing\//.test(url)) return SOURCES.zing;
+  if (/music2?\.y24\.app/.test(url)) return SOURCES.y24;
+  if (ch.custom) return SOURCES.mine;
+  return byUrl[url] ? SOURCES.y24 : SOURCES.other;
+}
+function paintSource(el, url, playing) {
+  if (!el) return;
+  const s = playing ? (sourceOf(url) || SOURCES.other) : null;
+  el.hidden = !s;
+  if (s) { el.textContent = s[0]; el.className = 'srcbadge src-' + s[1]; }
+}
+
 function paintSidePanels(p) {
+  paintSource($('srcbadge'), current, !!(lastStatus && lastStatus.app));
   const bf = $('barfav');
   if (bf) { const ch = current && byUrl[current]; bf.hidden = !ch; if (ch) { bf.dataset.favKind = 'song'; bf.dataset.favKey = current; favPaintOne(bf); } }
   const fill = $('pfill');
@@ -1954,6 +2000,7 @@ function paintSidePanels(p) {
     row.querySelector('.qart').style.backgroundImage = $('thumb').style.backgroundImage || '';
     row.querySelector('.qt').textContent = $('title').textContent;
     row.querySelector('.qs').textContent = $('artist').textContent || $('sub').textContent;
+    const qsrc = document.createElement('span'); row.querySelector('.qtx').appendChild(qsrc); paintSource(qsrc, current, true);
     row.querySelector('.qtime').textContent = p.live ? 'LIVE' : fmtTime(p.dur);
     now.appendChild(row);
   }
@@ -1982,6 +2029,8 @@ function paintNowPlaying(p) {
   $('npt').textContent = $('title').textContent;
   $('npa').textContent = $('artist').textContent;
   $('nps').textContent = $('sub').textContent;
+  let npsrc = $('npsrc'); if (!npsrc) { npsrc = document.createElement('span'); npsrc.id = 'npsrc'; $('nps').before(npsrc); }
+  paintSource(npsrc, current, !!(lastStatus && lastStatus.app));
   $('npvol').value = $('vol').value; $('npvoln').textContent = $('voln').textContent;
   const q = $('npq'), items = (p && p.items) || [];
   const key = items.map(i => i.itemId).join(',') + '|' + (p && p.idx);
@@ -2032,6 +2081,12 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') $('np').hidd
 $('npvol').addEventListener('input', e => { $('vol').value = e.target.value; dragging = true; sendVolume(e.target.value); });
 $('npvol').addEventListener('change', () => { dragging = false; volLockUntil = Date.now() + 2500; });
 setInterval(paintPlayer, 1000);
+setInterval(() => {
+  if (!player || !player.isConnected || document.hidden) return;
+  const ms = mediaSession();
+  if (ms && ms.getStatus) ms.getStatus(null, () => render(makeStatus()), () => render(makeStatus()));
+  else render(makeStatus());
+}, 3000);
 $('barfav').onclick = e => { e.stopPropagation(); if (current && byUrl[current]) toggleFavSong(byUrl[current]); };
 // queue panel show / hide (remembered in this Chrome)
 function setQueueOpen(open) {
@@ -2100,6 +2155,7 @@ function favRender() {
   if (tab === 'favsongs') { $('favtitle').textContent = 'Favorite songs'; favSongsView(body); }
   else if (favView.type === 'album' && favs.albums[favView.key]) { $('favtitle').textContent = 'Favorite albums'; favAlbumView(body, favs.albums[favView.key]); }
   else { favView = { type: 'list' }; $('favtitle').textContent = 'Favorite albums'; favAlbumsView(body); }
+  routeSync();
   if (lastStatus) render(lastStatus);
 }
 
@@ -2151,6 +2207,93 @@ function favAlbumView(body, a) {
   body.appendChild(driveHeader('Album', a.name, `${a.sub ? a.sub + ' · ' : ''}${songs.length} song${songs.length === 1 ? '' : 's'}`,
     driveCover(a.name, songs, 'big'), songs, a));
   body.appendChild(driveTrackList('Artist', songs.map((s, i) => driveTrack(s, i, r => playAlbum(songs, i, r), s.tagArtist || s.artist))));
+}
+
+// ---- page addresses (#/drive/album/…) so refresh, Back/Forward and shared links open the same view ----
+//   #/  Home              #/mine          #/favorites/songs     #/favorites/albums[/<key>]     #/g/<Yiddish24 group>
+//   #/drive[/album/<name> | /artist/<name> | /folder/<id>/<n> | /search/<text>]
+//   #/oitzer[/nigun/<id> | /<chatzer|mechaber|collection>[/<value>] | /search/<text>]
+//   #/zing[/<album|playlist|artist|genre>/<id> | /search/<TAB>/<text>]
+let routing = false;                         // true while a view is being opened from the address
+const encR = encodeURIComponent;
+const decR = s => { try { return decodeURIComponent(s); } catch (e) { return s; } };
+
+function currentRoute() {
+  switch (tab) {
+    case 'all': return '#/';
+    case 'mine': return '#/mine';
+    case 'favsongs': return '#/favorites/songs';
+    case 'favalbums': return favView.type === 'album' ? `#/favorites/albums/${encR(favView.key)}` : '#/favorites/albums';
+    case 'drive':
+      if (driveQ) return `#/drive/search/${encR(driveQ)}`;
+      if (driveView.type === 'album') return `#/drive/folder/${encR(driveView.folderId)}/${driveView.idx}`;
+      if (driveView.type === 'artist') return `#/drive/artist/${encR(driveView.name)}`;
+      if (driveView.type === 'talbum') return `#/drive/album/${encR(driveView.name)}`;
+      return '#/drive';
+    case 'oitzer': {
+      const v = ozCurrent || { type: 'home' };
+      if (v.type === 'nigun') return `#/oitzer/nigun/${encR(v.song.id)}`;
+      if (v.type === 'list') return `#/oitzer/${v.kind}/${encR(v.value)}`;
+      if (v.type === 'cat') return `#/oitzer/${v.kind}`;
+      if (v.type === 'search') return `#/oitzer/search/${encR(v.q)}`;
+      return '#/oitzer';
+    }
+    case 'zing': {
+      const v = (typeof Z !== 'undefined' && Z.cur) || { type: 'home' };
+      if (v.type === 'search') return `#/zing/search/${encR(v.tab || 'TRACKS')}/${encR(v.q || '')}`;
+      if (v.type !== 'home' && v.id != null) return `#/zing/${v.type}/${encR(v.id)}`;
+      return '#/zing';
+    }
+    default: return `#/g/${encR(tab)}`;
+  }
+}
+
+// write the current view into the address bar (typing in a search box replaces instead of piling up history)
+function routeSync() {
+  if (routing) return;
+  const h = currentRoute(), now = location.hash || '#/';
+  if (h === now) return;
+  const searchIn = x => (/^#\/(\w+)\/search\//.exec(x) || [])[1];
+  if (searchIn(h) && searchIn(h) === searchIn(now)) history.replaceState(null, '', h);
+  else history.pushState(null, '', h);
+}
+
+// open the view an address points to
+async function applyRoute(hash) {
+  const p = (hash || '').replace(/^#\/?/, '').split('/').filter((x, i) => i === 0 || x !== '').map(decR);
+  const top = p[0] || 'all';
+  const key = top === 'favorites' ? (p[1] === 'albums' ? 'favalbums' : 'favsongs') : top === 'g' ? p[1] : top;
+  const btn = [...document.querySelectorAll('#tabs .tab')].find(b => b.dataset.key === key)
+           || document.querySelector('#tabs .tab[data-key="all"]');
+  routing = true;
+  try {
+    if (key === 'drive') {
+      driveQ = ''; $('drivesearch').value = '';
+      if (p[1] === 'search') { driveQ = p[2] || ''; $('drivesearch').value = driveQ; driveView = { type: 'home' }; }
+      else if (p[1] === 'folder') driveView = { type: 'album', folderId: p[2], idx: +p[3] || 0 };
+      else if (p[1] === 'artist') driveView = { type: 'artist', name: p[2] };
+      else if (p[1] === 'album') driveView = { type: 'talbum', name: p[2] };
+      else driveView = { type: 'home' };
+    } else if (key === 'oitzer') {
+      ozStack = []; $('ozq').value = '';
+      if (p[1] === 'nigun') {
+        const songs = await ozLoad().catch(() => []);
+        const s = songs.find(x => String(x.id) === p[2]);
+        ozCurrent = s ? { type: 'nigun', song: s } : { type: 'home' };
+      } else if (p[1] === 'search') { ozCurrent = { type: 'search', q: p[2] || '' }; $('ozq').value = ozCurrent.q; }
+      else if (OZ_KINDS[p[1]]) ozCurrent = p[2] ? { type: 'list', kind: p[1], value: p[2] } : { type: 'cat', kind: p[1] };
+      else ozCurrent = { type: 'home' };
+    } else if (key === 'zing' && typeof Z !== 'undefined') {
+      Z.stack = [];
+      if (p[1] === 'search') { Z.cur = { type: 'search', tab: p[2] || 'TRACKS', q: p[3] || '' }; if ($('zq')) $('zq').value = Z.cur.q; }
+      else if (p[1] && p[2]) Z.cur = { type: p[1], id: /^\d+$/.test(p[2]) ? +p[2] : p[2] };
+      else Z.cur = { type: 'home' };
+    }
+    btn.click();                               // switches the tab and shows the view chosen above
+    if (key === 'favalbums' && p[2]) { favView = { type: 'album', key: p[2] }; favRender(); }
+  } finally {
+    setTimeout(() => { routing = false; }, 0);
+  }
 }
 
 // ---- my own streams (saved in this Chrome only) ----
@@ -2246,7 +2389,7 @@ $('stop').onclick = () => {
   if (!s) return;
   stoppedText = s.getApplicationStatus ? s.getApplicationStatus() : null;
   justPlayed = null;
-  const ms = s.getMediaSession && s.getMediaSession();
+  const ms = currentMedia(s);
   if (ms && ms.media) {
     ms.stop(null, () => render(makeStatus()), () => {});   // stop the music but stay connected
   } else if (player.isMediaLoaded) {
@@ -2274,6 +2417,7 @@ $('who').addEventListener('change', myName);
       if (key === 'drive') driveRender();
       if (key === 'favsongs' || key === 'favalbums') { favView = { type: 'list' }; favRender(); }
       if (key === 'zing') zOpen();
+      routeSync();
     };
     tabs.appendChild(t);
   };
@@ -2392,6 +2536,8 @@ $('who').addEventListener('change', myName);
     if (firstGroup) tb.insertBefore(head('Yiddish24'), firstGroup);
     tb.querySelector('[data-key="all"]').textContent = 'Home';
   })();
+  applyRoute(location.hash);
+  window.addEventListener('popstate', () => applyRoute(location.hash));
 })();
 </script>
 <script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
