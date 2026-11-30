@@ -168,6 +168,27 @@
     body { padding-bottom: 210px; }
   }
 
+  /* ---- loaders ---- */
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes shimmer { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
+  .loader { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 14px; padding: 10px 2px; }
+  .spin { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--blue);
+    animation: spin .8s linear infinite; flex: none; display: inline-block; }
+  .skel-list { display: grid; gap: 10px; padding: 6px 2px 4px; }
+  .skel-row { display: flex; align-items: center; gap: 12px; }
+  .skel-dot { width: 30px; height: 30px; border-radius: 50%; flex: none; }
+  .skel-bar { height: 12px; border-radius: 6px; flex: 1; max-width: 340px; }
+  .skel-dot, .skel-bar { background: linear-gradient(90deg, var(--soft) 25%, var(--line) 50%, var(--soft) 75%);
+    background-size: 200% 100%; animation: shimmer 1.2s ease-in-out infinite; }
+  /* a play button that was pressed shows a spinner until the speaker answers */
+  .busy .ozplay svg, .card.busy .play svg { visibility: hidden; }
+  .busy .ozplay, .card.busy .play { position: relative; }
+  .busy .ozplay::after, .card.busy .play::after { content: ""; position: absolute; inset: 0; margin: auto; width: 16px; height: 16px;
+    border-radius: 50%; border: 2px solid rgba(255,255,255,.45); border-top-color: #fff; animation: spin .8s linear infinite; }
+  .card.busy .play::after { border-color: rgba(0,0,0,.2); border-top-color: #2b2d33; width: 22px; height: 22px; }
+  .card.busy .play { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  .driveall.busy svg { visibility: hidden; }
+
   /* my own streams */
   .addcard .pic { border: 2px dashed var(--line); background: var(--soft); display: grid; place-items: center;
     color: var(--blue); font-size: 54px; font-weight: 300; box-shadow: none; }
@@ -754,7 +775,8 @@ const OZ_KINDS = { chatzer: 'חצרות', mechaber: 'מחברים', collection: 
 function ozLoad() {
   if (ozSongs) return Promise.resolve(ozSongs);
   if (ozLoading) return ozLoading;
-  $('ozinfo').textContent = 'לאדט די ניגונים…';
+  $('ozinfo').textContent = '';
+  if ($('ozbody')) $('ozbody').innerHTML = loaderHTML('Loading the niggunim list (the first time takes a few seconds)…', 6);
   ozLoading = fetch(OZ_API + '/song-index').then(r => r.json()).then(d => {
     ozSongs = (d.songs || []).filter(s => s.hasRecordings).map(s => ({
       id: s.id, name: s.name || '', chatzer: s.chatzer || '', mechaber: s.mechaber || '',
@@ -990,6 +1012,8 @@ function driveLoad(id) {
 
 async function driveRender() {
   const body = $('drivebody');
+  if (!body.children.length) body.innerHTML = loaderHTML('Loading Drive folders…');
+  $('driveinfo').innerHTML = '<span class="spin"></span>';
   const office = (await driveOfficeFolders()).map(f => ({ ...f, mine: false }));
   const mine = driveMine().filter(f => !office.some(o => o.id === f.id)).map(f => ({ ...f, mine: true }));
   const folders = [...office, ...mine];
@@ -1011,7 +1035,7 @@ async function driveRender() {
       };
       head.appendChild(rm);
     }
-    const inner = document.createElement('div'); inner.innerHTML = '<div class="ozinfo">Loading…</div>';
+    const inner = document.createElement('div'); inner.innerHTML = loaderHTML('Loading songs from Google Drive…', 5);
     card.append(head, inner);
     body.appendChild(card);                       // keep the order of the list while folders load
     try {
@@ -1288,6 +1312,12 @@ function zPageView(d) {
     page.appendChild(d.albums.length ? grid : zel('div', 'zmsg', 'No albums'));
   }
   return page;
+}
+
+// ---- loaders ----
+function loaderHTML(text, rows = 0) {
+  const sk = rows ? '<div class="skel-list">' + '<div class="skel-row"><span class="skel-dot"></span><span class="skel-bar"></span></div>'.repeat(rows) + '</div>' : '';
+  return `<div class="loader"><span class="spin"></span><span>${text}</span></div>${sk}`;
 }
 
 // ---- speaker player: play/pause, seek, next/previous, Now Playing screen ----
