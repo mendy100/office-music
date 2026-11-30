@@ -1782,7 +1782,7 @@ async function zSearchView(v) {
   wrap.appendChild(chips);
   const d = await zapi(`search?q=${encodeURIComponent(v.q)}&tab=${v.tab}`);
   if (!d.items.length) wrap.appendChild(zel('div', 'zmsg', `Nothing found for "${v.q}"`));
-  else if (v.tab === 'TRACKS') wrap.appendChild(zTrackList(d.items, false));
+  else if (v.tab === 'TRACKS') wrap.appendChild(zTrackList(d.items, false, true));
   else {
     const kind = { ALBUMS: 'album', ARTISTS: 'artist', PLAYLISTS: 'playlist' }[v.tab];
     const grid = zel('div', 'zgrid');
@@ -1792,28 +1792,58 @@ async function zSearchView(v) {
   return wrap;
 }
 
+// Add up to 25 more songs by this artist to the end of the speaker's queue (skipping songs already in it).
+async function zKeepGoing(artistId, skipIds) {
+  try {
+    const d = await zapi(`artist/${artistId}`);
+    const extra = (d.tracks || []).filter(x => !skipIds.has(x.id)).slice(0, 25).map(zSong);
+    const ms = mediaSession();
+    if (!extra.length || !ms) return;
+    const by = myName();
+    const items = extra.map(c => {
+      const mi = new chrome.cast.media.MediaInfo(c.url, 'audio/mpeg');
+      mi.streamType = chrome.cast.media.StreamType.BUFFERED;
+      const md = new chrome.cast.media.MusicTrackMediaMetadata();
+      md.title = c.name; md.artist = c.artist;
+      if (c.image && /^https?:/.test(c.image)) md.images = [new chrome.cast.Image(c.image)];
+      mi.metadata = md; mi.customData = { by };
+      const it = new chrome.cast.media.QueueItem(mi);
+      it.autoplay = true; it.preloadTime = 30;
+      return it;
+    });
+    ms.queueInsertItems(new chrome.cast.media.QueueInsertItemsRequest(items),
+      () => { toast(`Then: ${extra.length} more songs by ${extra[0].artist || 'this artist'}`); setTimeout(paintPlayer, 300); }, () => {});
+  } catch (e) { /* not important enough to bother anyone */ }
+}
+
 const zSong = t => {
   const c = { url: `${ZING_RELAY}p/${t.id}.mp3`, name: t.name, artist: t.artist, custom: 'zing', image: t.image };
   byUrl[c.url] = c;
   return c;
 };
 
-// queue=true (album / playlist pages): clicking a song queues the whole list, so next / previous / "Up next" work.
-// Search results play just the one song.
-function zTrackList(tracks, numbered, queue) {
+// queue=true: clicking a song queues the whole list, so next / previous / "Up next" work (pages and search results).
+// moreFrom (an artist id): when the list is about to run out, more songs by that artist are added to the queue,
+// so the speaker keeps playing like the Zing app does.
+function zTrackList(tracks, numbered, queue, moreFrom) {
   const list = zel('div', 'ztracks');
   const songs = tracks.map(zSong);
-  tracks.forEach((t, i) => list.appendChild(zTrackRow(t, songs[i], numbered ? i + 1 : 0, queue ? songs : null, i)));
+  tracks.forEach((t, i) => list.appendChild(zTrackRow(t, songs[i], numbered ? i + 1 : 0, queue ? songs : null, i, moreFrom, tracks)));
   return list;
 }
 
-function zTrackRow(t, c, num, songs, index) {
+function zTrackRow(t, c, num, songs, index, moreFrom, tracks) {
   const row = zel('div', 'ztrack'); row.dataset.url = c.url;
   const lead = num ? zel('span', 'znum', String(num)) : zImg(t.image, 'zthumb');
   const main = zel('div', 'zmain'); main.append(zel('div', 'ztitle', t.name), zel('div', 'zartist', t.artist));
   const play = zel('button', 'zplay'); play.type = 'button'; play.title = 'Play on the speaker'; play.innerHTML = PLAY_ICON;
   row.append(lead, main, t.premium ? zel('span', 'zbadge inline', 'Z+') : zel('span'), zel('span', 'zdur', zDur(t.duration)), play);
-  row.onclick = () => (c.url === current ? $('stop').click() : songs ? playAlbum(songs, index, row) : playEntry(c, row));
+  row.onclick = async () => {
+    if (c.url === current) return $('stop').click();
+    if (!songs) return playEntry(c, row);
+    await playAlbum(songs, index, row);
+    if (moreFrom && songs.length - index <= 5) zKeepGoing(moreFrom, new Set((tracks || []).map(x => x.id)));
+  };
   return row;
 }
 
@@ -1842,7 +1872,8 @@ function zPageView(d) {
   if (meta) info.appendChild(zel('div', 'zmeta', meta));
   head.appendChild(info);
   page.appendChild(head);
-  if (d.tracks) page.appendChild(d.tracks.length ? zTrackList(d.tracks, d.kind === 'album', true) : zel('div', 'zmsg', 'No songs'));
+  const moreFrom = d.kind === 'album' && d.artists && d.artists[0] ? d.artists[0].id : null;
+  if (d.tracks) page.appendChild(d.tracks.length ? zTrackList(d.tracks, d.kind === 'album', true, moreFrom) : zel('div', 'zmsg', 'No songs'));
   if (d.albums) {
     const grid = zel('div', 'zgrid');
     d.albums.forEach(a => grid.appendChild(zCard(a, 'album')));
