@@ -263,6 +263,36 @@
   .dv-al.link:hover { color: var(--blue); text-decoration: underline; }
   .dv-th, .dv-tr { grid-template-columns: 40px minmax(0, 1.4fr) minmax(0, 1fr) 40px !important; }
 
+  /* ---- Drive sections ---- */
+  .dv-section h3 { font-size: 22px !important; }
+  .dv-note2 { color: var(--muted); font-size: 13px; }
+  .dv-subfolder { margin: 10px 0 22px; padding-left: 4px; }
+  .dv-subfolder .dv-fhead h3 { font-size: 17px; }
+  .dv-kindtag { position: absolute; left: 8px; bottom: 8px; z-index: 2; font-size: 11px; font-weight: 800; letter-spacing: .05em;
+    background: #fff; border: 2px solid var(--line); border-radius: 6px; padding: 1px 6px; }
+
+  /* ---- favorites ---- */
+  .favbtn { border: 0; background: none; color: var(--muted); width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
+    cursor: pointer; flex: none; padding: 0; }
+  .favbtn svg { width: 19px; height: 19px; }
+  .favbtn svg path { fill: none; stroke: currentColor; stroke-width: 2; }
+  .favbtn:hover { color: #e0245e; }
+  .favbtn.on { color: #e0245e; }
+  .favbtn.on svg path { fill: currentColor; }
+  .favbtn.cardfav { position: absolute; top: 8px; left: 8px; z-index: 3; background: #fff; border: 2px solid var(--line); width: 34px; height: 34px;
+    opacity: 0; transition: opacity .15s; }
+  .card:hover .favbtn.cardfav, .dv-card:hover .favbtn.cardfav, .favbtn.cardfav.on { opacity: 1; }
+  .favbtn.bigfav { width: 42px; height: 42px; border: 2px solid var(--line); background: #fff; box-shadow: var(--shadow-s); border-radius: 8px; }
+  .favbtn.barfav { width: 36px; height: 36px; }
+  .favbtn.barfav[hidden] { display: none; }
+  .ozrec .favbtn { margin-inline-start: auto; }
+  .dv-th, .dv-tr { grid-template-columns: 40px minmax(0, 1.4fr) minmax(0, 1fr) 34px 40px !important; }
+  .favcover { background: linear-gradient(135deg, #ef6f52, #e0245e) !important; color: #fff; }
+  .favcover svg { width: 46%; height: 46%; }
+  .favcover svg path { fill: #fff; }
+  .side .tab[data-key="favsongs"]::before { content: "♥"; color: #e0245e; }
+  .side .tab[data-key="favalbums"]::before { content: "◉"; }
+
   /* my own streams */
   .addcard .pic { border: 2px dashed var(--line); background: var(--soft); display: grid; place-items: center;
     color: var(--blue); font-size: 54px; font-weight: 300; box-shadow: none; }
@@ -582,6 +612,7 @@
         <div class="s" id="artist"></div>
         <div class="s c"><span class="dot" id="dot"></span><span id="sub">Office speaker</span></div>
       </div>
+      <button class="favbtn barfav" id="barfav" type="button" title="Favorite this song" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.4-4.5-9.4-9C1.2 8.1 3.3 4.5 7 4.5c2.1 0 3.6 1.1 5 2.8 1.4-1.7 2.9-2.8 5-2.8 3.7 0 5.8 3.6 4.4 7-2 4.5-9.4 9-9.4 9z"/></svg></button>
     </div>
     <div class="pl-mid">
       <div class="ctrls">
@@ -901,6 +932,7 @@ function applyFilter() {
   document.querySelectorAll('section').forEach(sec => {
     if (sec.id === 'ozsec') { sec.hidden = tab !== 'oitzer'; return; }   // has its own search
     if (sec.id === 'drivesec') { sec.hidden = tab !== 'drive'; return; }
+    if (sec.id === 'favsec') { sec.hidden = !(tab === 'favsongs' || tab === 'favalbums'); return; }
     if (sec.id === 'zsec') { sec.hidden = tab !== 'zing'; return; }      // has its own search
     const tabOk = tab === 'all' || sec.dataset.group === tab;
     let any = false;
@@ -947,6 +979,7 @@ function makeCard(c) {
     del.onclick = e => { e.stopPropagation(); removeCustom(c.url); };
     pic.appendChild(del);
   }
+  pic.appendChild(favBtn('song', () => byUrl[c.url] || c, 'cardfav'));
   b.onclick = () => (b.dataset.url === current ? $('stop').click() : play(b));
   return b;
 }
@@ -1134,6 +1167,7 @@ async function ozNigun(body, s) {
     el.innerHTML = `<button class="ozplay small" title="שפיל אויפן ספיקער">${PLAY_ICON}</button><span class="ozmeta"></span><span class="ozdur"></span>`;
     el.querySelector('.ozmeta').textContent = r.artist || `רעקארדינג ${i + 1}`;
     el.querySelector('.ozdur').textContent = r.dur ? `${Math.floor(r.dur / 60)}:${String(r.dur % 60).padStart(2, '0')}` : '';
+    el.appendChild(favBtn('song', () => r));
     el.onclick = () => playEntry(r, el);
     box.appendChild(el);
   });
@@ -1283,13 +1317,15 @@ async function driveRender() {
   const songs = driveAllSongs().length;
   const albums = driveLib.reduce((n, f) => n + (f.tree ? f.tree.groups.length : 0), 0);
   const artists = driveArtists().length;
-  $('driveinfo').textContent = `${albums} album${albums === 1 ? '' : 's'} · ${artists ? artists + ' artists · ' : ''}${songs} songs`;
+  const tagAlbums = driveTagAlbums().length;
+  $('driveinfo').textContent = `${tagAlbums ? tagAlbums + ' albums · ' : ''}${artists ? artists + ' artists · ' : ''}${songs} songs · ${albums} folder${albums === 1 ? '' : 's'}`;
 
   body.innerHTML = '';
   const tagInfo = Object.assign(document.createElement('div'), { id: 'drivetagsinfo', className: 'dv-taginfo' });
   if (driveQ) driveSearchView(body);
   else if (driveView.type === 'album' && driveAlbumOf(driveView)) driveAlbumView(body, driveView);
   else if (driveView.type === 'artist' && driveArtists().some(a => a.name === driveView.name)) driveArtistView(body, driveView.name);
+  else if (driveView.type === 'talbum' && driveTagAlbums().some(a => a.name === driveView.name)) driveTagAlbumView(body, driveView.name);
   else { driveView = { type: 'home' }; driveHomeView(body); }
   body.prepend(tagInfo);
   if (lastStatus) render(lastStatus);
@@ -1344,7 +1380,10 @@ function driveCard(folder, idx) {
   const play = document.createElement('button'); play.className = 'dv-cardplay'; play.title = 'Play album'; play.innerHTML = PLAY_ICON;
   play.onclick = e => { e.stopPropagation(); playAlbum(g.songs, 0, card); };
   cover.appendChild(play);
+  cover.insertAdjacentHTML('beforeend', '<span class="dv-kindtag">Folder</span>');
   const artists = [...new Set(g.songs.map(s => s.tagArtist).filter(Boolean))];
+  const who = artists.length === 1 ? artists[0] : artists.length > 1 ? 'Various artists' : folder.name;
+  cover.appendChild(favBtn('album', () => ({ key: `drive:${folder.id}:${g.name}`, name: g.name, sub: who, songs: g.songs }), 'cardfav'));
   const t = document.createElement('div'); t.className = 'dv-ct'; t.dir = 'auto'; t.textContent = g.name;
   const s = document.createElement('div'); s.className = 'dv-cs'; s.dir = 'auto';
   s.textContent = artists.length === 1 ? artists[0] : artists.length > 1 ? 'Various artists' : `${g.songs.length} songs`;
@@ -1366,12 +1405,78 @@ function driveArtistCard(a) {
   return card;
 }
 
+// albums from the MP3 tags (the "album" field inside each file), not from Drive folders
+function driveTagAlbums() {
+  const map = new Map();
+  driveAllSongs().forEach(c => {
+    const n = (c.tagAlbum || '').trim(); if (!n) return;
+    if (!map.has(n)) map.set(n, { name: n, songs: [] });
+    map.get(n).songs.push(c);
+  });
+  return [...map.values()].map(a => {
+    const ar = [...new Set(a.songs.map(s => s.tagArtist).filter(Boolean))];
+    a.artist = ar.length === 1 ? ar[0] : ar.length > 1 ? 'Various artists' : '';
+    return a;
+  }).sort((a, b) => b.songs.length - a.songs.length || a.name.localeCompare(b.name, 'he'));
+}
+
+function driveTagAlbumCard(a) {
+  const card = document.createElement('div'); card.className = 'dv-card';
+  const cover = driveCover(a.name, a.songs);
+  const play = document.createElement('button'); play.className = 'dv-cardplay'; play.title = 'Play album'; play.innerHTML = PLAY_ICON;
+  play.onclick = e => { e.stopPropagation(); playAlbum(a.songs, 0, card); };
+  cover.append(play, favBtn('album', () => ({ key: `tag:${a.name}`, name: a.name, sub: a.artist, songs: a.songs }), 'cardfav'));
+  const t = document.createElement('div'); t.className = 'dv-ct'; t.dir = 'auto'; t.textContent = a.name;
+  const s = document.createElement('div'); s.className = 'dv-cs'; s.dir = 'auto'; s.textContent = a.artist || `${a.songs.length} songs`;
+  card.append(cover, t, s);
+  card.onclick = () => driveGo({ type: 'talbum', name: a.name });
+  return card;
+}
+
+function driveTagAlbumView(body, name) {
+  const a = driveTagAlbums().find(x => x.name === name);
+  body.appendChild(driveCrumbs([['Google Drive', { type: 'home' }], ['Albums', { type: 'home' }], [a.name, null]]));
+  body.appendChild(driveHeader('Album', a.name, `${a.artist ? a.artist + ' · ' : ''}${a.songs.length} song${a.songs.length === 1 ? '' : 's'}`,
+    driveCover(a.name, a.songs, 'big'), a.songs, { key: `tag:${a.name}`, name: a.name, sub: a.artist, songs: a.songs }));
+  body.appendChild(driveTrackList('Artist', a.songs.map((s, i) => {
+    const row = driveTrack(s, i, r => playAlbum(a.songs, i, r), s.tagArtist);
+    if (s.tagArtist) { const el = row.querySelector('.dv-al'); el.classList.add('link'); el.onclick = e => { e.stopPropagation(); driveGo({ type: 'artist', name: s.tagArtist }); }; }
+    return row;
+  })));
+}
+
+function driveSectionHead(icon, title, note) {
+  const h = document.createElement('div'); h.className = 'dv-fhead dv-section';
+  h.innerHTML = `<span class="dv-ficon">${icon}</span><h3></h3>${note ? '<span class="dv-note2"></span>' : ''}`;
+  h.querySelector('h3').textContent = title;
+  if (note) h.querySelector('.dv-note2').textContent = note;
+  return h;
+}
+
 function driveHomeView(body) {
   body.appendChild(driveCrumbs([['Google Drive', null]]));
-  driveLib.forEach(f => {
+  const albums = driveTagAlbums(), artists = driveArtists();
+  if (albums.length) {
     const sec = document.createElement('div'); sec.className = 'dv-folder';
+    sec.appendChild(driveSectionHead('💿', 'Albums', `${albums.length}`));
+    const grid = document.createElement('div'); grid.className = 'dv-grid';
+    albums.forEach(a => grid.appendChild(driveTagAlbumCard(a)));
+    sec.appendChild(grid); body.appendChild(sec);
+  }
+  if (artists.length) {
+    const sec = document.createElement('div'); sec.className = 'dv-folder';
+    sec.appendChild(driveSectionHead('🎤', 'Artists', `${artists.length}`));
+    const grid = document.createElement('div'); grid.className = 'dv-grid';
+    artists.forEach(a => grid.appendChild(driveArtistCard(a)));
+    sec.appendChild(grid); body.appendChild(sec);
+  }
+  const fsec = document.createElement('div'); fsec.className = 'dv-folder';
+  fsec.appendChild(driveSectionHead('📁', 'Folders', 'as they are in Google Drive'));
+  body.appendChild(fsec);
+  driveLib.forEach(f => {
+    const sec = document.createElement('div'); sec.className = 'dv-subfolder';
     const head = document.createElement('div'); head.className = 'dv-fhead';
-    head.innerHTML = '<span class="dv-ficon">📁</span>';
+    head.innerHTML = '<span class="dv-ficon">📂</span>';
     const h = document.createElement('h3'); h.dir = 'auto'; h.textContent = f.name;
     const tag = document.createElement('span'); tag.className = 'drivetag'; tag.textContent = f.mine ? 'Only in this Chrome' : 'Everyone';
     head.append(h, tag);
@@ -1391,17 +1496,8 @@ function driveHomeView(body) {
       f.tree.groups.forEach((g, i) => grid.appendChild(driveCard(f, i)));
       sec.appendChild(grid);
     }
-    body.appendChild(sec);
+    fsec.appendChild(sec);
   });
-  const artists = driveArtists();
-  if (artists.length) {
-    const sec = document.createElement('div'); sec.className = 'dv-folder';
-    sec.innerHTML = '<div class="dv-fhead"><span class="dv-ficon">🎤</span><h3>Artists</h3></div>';
-    const grid = document.createElement('div'); grid.className = 'dv-grid';
-    artists.forEach(a => grid.appendChild(driveArtistCard(a)));
-    sec.appendChild(grid);
-    body.appendChild(sec);
-  }
 }
 
 function shuffled(list) {
@@ -1419,18 +1515,19 @@ function driveTrack(s, i, onPlay, third) {
   row.querySelector('.n').textContent = String(i + 1);
   row.querySelector('.dv-tt').textContent = s.name.replace(/^\d{1,3}[\s._-]+/, '');   // "01 Song" -> "Song"
   row.querySelector('.dv-al').textContent = third || '';
+  row.insertBefore(favBtn('song', () => byUrl[s.url] || s), row.querySelector('.dv-tplay'));
   row.onclick = () => onPlay(row);
   return row;
 }
 
 function driveTrackList(head3, rows) {
   const list = document.createElement('div'); list.className = 'dv-tracks';
-  list.innerHTML = `<div class="dv-th"><span>#</span><span>Title</span><span>${head3}</span><span></span></div>`;
+  list.innerHTML = `<div class="dv-th"><span>#</span><span>Title</span><span>${head3}</span><span></span><span></span></div>`;
   rows.forEach(r => list.appendChild(r));
   return list;
 }
 
-function driveHeader(kindLabel, title, meta, coverEl, songs) {
+function driveHeader(kindLabel, title, meta, coverEl, songs, favAlbum) {
   const head = document.createElement('div'); head.className = 'dv-ahead';
   const info = document.createElement('div'); info.className = 'dv-ainfo';
   info.innerHTML = '<div class="dv-kind"></div><h2 dir="auto"></h2><div class="dv-meta" dir="auto"></div><div class="dv-actions"></div>';
@@ -1442,6 +1539,7 @@ function driveHeader(kindLabel, title, meta, coverEl, songs) {
   const shuf = document.createElement('button'); shuf.className = 'dv-shuffle'; shuf.innerHTML = '<span>⤮</span> Shuffle';
   shuf.onclick = () => playAlbum(shuffled(songs), 0, shuf);
   info.querySelector('.dv-actions').append(play, shuf);
+  if (favAlbum) info.querySelector('.dv-actions').appendChild(favBtn('album', () => favAlbum, 'bigfav'));
   head.append(coverEl, info);
   return head;
 }
@@ -1449,10 +1547,11 @@ function driveHeader(kindLabel, title, meta, coverEl, songs) {
 function driveAlbumView(body, v) {
   const { folder, album } = driveAlbumOf(v);
   const artists = [...new Set(album.songs.map(s => s.tagArtist).filter(Boolean))];
-  body.appendChild(driveCrumbs([['Google Drive', { type: 'home' }], [folder.name, { type: 'home' }], [album.name, null]]));
+  body.appendChild(driveCrumbs([['Google Drive', { type: 'home' }], ['Folders', { type: 'home' }], [folder.name, { type: 'home' }], [album.name, null]]));
   const who = artists.length === 1 ? artists[0] : artists.length > 1 ? 'Various artists' : folder.name;
-  body.appendChild(driveHeader('Album', album.name, `${who} · ${album.songs.length} song${album.songs.length === 1 ? '' : 's'}`,
-    driveCover(album.name, album.songs, 'big'), album.songs));
+  body.appendChild(driveHeader('Folder', album.name, `${who} · ${album.songs.length} song${album.songs.length === 1 ? '' : 's'}`,
+    driveCover(album.name, album.songs, 'big'), album.songs,
+    { key: `drive:${folder.id}:${album.name}`, name: album.name, sub: who, songs: album.songs }));
   body.appendChild(driveTrackList('Artist', album.songs.map((s, i) => {
     const row = driveTrack(s, i, r => playAlbum(album.songs, i, r), s.tagArtist);
     if (s.tagArtist) { const a = row.querySelector('.dv-al'); a.classList.add('link'); a.onclick = e => { e.stopPropagation(); driveGo({ type: 'artist', name: s.tagArtist }); }; }
@@ -1480,8 +1579,9 @@ function driveSearchView(body) {
     g.songs.forEach((s, i) => { if (hit([s.name, s.tagArtist, s.tagAlbum, g.name].join(' '))) songHits.push({ s, i, g }); });
   }));
   const artistHits = driveArtists().filter(a => hit(a.name));
+  const tagAlbumHits = driveTagAlbums().filter(a => hit(a.name + ' ' + a.artist));
 
-  if (!albumHits.length && !songHits.length && !artistHits.length) {
+  if (!albumHits.length && !songHits.length && !artistHits.length && !tagAlbumHits.length) {
     body.insertAdjacentHTML('beforeend', '<div class="dv-empty">Nothing found. Try part of a song, album or artist name.</div>');
     return;
   }
@@ -1491,10 +1591,15 @@ function driveSearchView(body) {
     artistHits.slice(0, 12).forEach(a => grid.appendChild(driveArtistCard(a)));
     section(`Artists (${artistHits.length})`, grid);
   }
+  if (tagAlbumHits.length) {
+    const grid = document.createElement('div'); grid.className = 'dv-grid';
+    tagAlbumHits.slice(0, 24).forEach(a => grid.appendChild(driveTagAlbumCard(a)));
+    section(`Albums (${tagAlbumHits.length})`, grid);
+  }
   if (albumHits.length) {
     const grid = document.createElement('div'); grid.className = 'dv-grid';
     albumHits.slice(0, 24).forEach(a => grid.appendChild(driveCard(a.f, a.idx)));
-    section(`Albums (${albumHits.length})`, grid);
+    section(`Folders (${albumHits.length})`, grid);
   }
   if (songHits.length) {
     section(`Songs (${songHits.length})`, driveTrackList('Artist', songHits.slice(0, 200).map((h, n) =>
@@ -1800,6 +1905,8 @@ function paintPlayer() {
 }
 
 function paintSidePanels(p) {
+  const bf = $('barfav');
+  if (bf) { const ch = current && byUrl[current]; bf.hidden = !ch; if (ch) { bf.dataset.favKind = 'song'; bf.dataset.favKey = current; favPaintOne(bf); } }
   const fill = $('pfill');
   if (fill) fill.style.width = (p && p.has && !p.live && p.dur) ? `${Math.min(100, p.cur / p.dur * 100)}%` : (p && p.has && p.live ? '100%' : '0');
   document.querySelectorAll('[data-act="repeat"]').forEach(b => {
@@ -1894,6 +2001,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') $('np').hidd
 $('npvol').addEventListener('input', e => { $('vol').value = e.target.value; dragging = true; sendVolume(e.target.value); });
 $('npvol').addEventListener('change', () => { dragging = false; volLockUntil = Date.now() + 2500; });
 setInterval(paintPlayer, 1000);
+$('barfav').onclick = e => { e.stopPropagation(); if (current && byUrl[current]) toggleFavSong(byUrl[current]); };
 // queue panel show / hide (remembered in this Chrome)
 function setQueueOpen(open) {
   document.body.classList.toggle('qclosed', !open); $('qshow').hidden = open;
@@ -1902,6 +2010,117 @@ function setQueueOpen(open) {
 $('qtoggle').onclick = () => setQueueOpen(false);
 $('qshow').onclick = () => setQueueOpen(true);
 try { if (localStorage.getItem('officeMusicQueue') === '0') setQueueOpen(false); } catch (e) {}
+
+// ---- favorites: ♥ songs and albums, saved in this Chrome ----
+const FAV_KEY = 'officeMusicFavorites';
+let favs = (() => { try { const v = JSON.parse(localStorage.getItem(FAV_KEY) || '{}'); return { songs: v.songs || {}, albums: v.albums || {} }; }
+                    catch (e) { return { songs: {}, albums: {} }; } })();
+let favView = { type: 'list' };
+const HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.4-4.5-9.4-9C1.2 8.1 3.3 4.5 7 4.5c2.1 0 3.6 1.1 5 2.8 1.4-1.7 2.9-2.8 5-2.8 3.7 0 5.8 3.6 4.4 7-2 4.5-9.4 9-9.4 9z"/></svg>';
+
+// a station plays forever; songs, recordings and Drive files have an end (only those can be queued)
+const isLive = c => !(c.file || c.custom === 'oitzer' || c.custom === 'zing');
+
+function favSnap(c) {
+  return { url: c.url, name: c.name, artist: c.artist || '', album: c.tagAlbum || c.album || '', image: c.image || null,
+           custom: c.custom || null, file: !!c.file, fid: c.fid || null, tagArtist: c.tagArtist || '', tagAlbum: c.tagAlbum || '',
+           live: isLive(c), added: Date.now() };
+}
+function favSave() {
+  try { localStorage.setItem(FAV_KEY, JSON.stringify(favs)); } catch (e) { toast('Could not save favorites'); }
+  favPaint();
+  if (tab === 'favsongs' || tab === 'favalbums') favRender();
+}
+function toggleFavSong(c) {
+  if (!c || !c.url) return;
+  if (favs.songs[c.url]) { delete favs.songs[c.url]; toast('Removed from favorite songs'); }
+  else { favs.songs[c.url] = favSnap(c); toast('♥ Added to favorite songs'); }
+  favSave();
+}
+function toggleFavAlbum(a) {
+  if (favs.albums[a.key]) { delete favs.albums[a.key]; toast('Removed from favorite albums'); }
+  else { favs.albums[a.key] = { key: a.key, name: a.name, sub: a.sub || '', songs: a.songs.map(favSnap), added: Date.now() }; toast('♥ Added to favorite albums'); }
+  favSave();
+}
+
+// a heart button; getItem() returns the song (or album) at click time
+function favBtn(kind, getItem, cls = '') {
+  const b = document.createElement('button');
+  b.className = 'favbtn ' + cls; b.innerHTML = HEART; b.type = 'button';
+  b.title = kind === 'album' ? 'Favorite album' : 'Favorite song';
+  const it = getItem();
+  b.dataset.favKind = kind; b.dataset.favKey = kind === 'album' ? it.key : it.url;
+  b.onclick = e => { e.stopPropagation(); const x = getItem(); kind === 'album' ? toggleFavAlbum(x) : toggleFavSong(x); };
+  favPaintOne(b);
+  return b;
+}
+function favPaintOne(b) {
+  const on = b.dataset.favKind === 'album' ? !!favs.albums[b.dataset.favKey] : !!favs.songs[b.dataset.favKey];
+  b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+}
+function favPaint() { document.querySelectorAll('.favbtn[data-fav-kind]').forEach(favPaintOne); }
+
+// favorites pages (sidebar: Favorite songs / Favorite albums)
+function favRegister(s) { if (!byUrl[s.url]) byUrl[s.url] = { ...s }; return byUrl[s.url]; }
+
+function favRender() {
+  const body = $('favbody'); if (!body) return;
+  body.innerHTML = '';
+  if (tab === 'favsongs') { $('favtitle').textContent = 'Favorite songs'; favSongsView(body); }
+  else if (favView.type === 'album' && favs.albums[favView.key]) { $('favtitle').textContent = 'Favorite albums'; favAlbumView(body, favs.albums[favView.key]); }
+  else { favView = { type: 'list' }; $('favtitle').textContent = 'Favorite albums'; favAlbumsView(body); }
+  if (lastStatus) render(lastStatus);
+}
+
+function favCover(cls) {
+  const c = document.createElement('div'); c.className = 'dv-cover favcover ' + cls; c.innerHTML = HEART; return c;
+}
+
+function favSongsView(body) {
+  const list = Object.values(favs.songs).sort((a, b) => b.added - a.added).map(favRegister);
+  if (!list.length) { body.innerHTML = '<div class="dv-empty">No favorite songs yet. Tap ♥ next to any song, or on the player bar while something plays.</div>'; return; }
+  const playable = list.filter(c => !isLive(c));
+  const head = driveHeader('Playlist', 'Favorite songs', `${list.length} song${list.length === 1 ? '' : 's'}`, favCover('big'), playable);
+  if (!playable.length) head.querySelector('.dv-actions').remove();
+  body.appendChild(head);
+  body.appendChild(driveTrackList('Artist', list.map((c, i) =>
+    driveTrack(c, i, row => isLive(c) ? playEntry(c, row) : playAlbum(playable, playable.indexOf(c), row),
+               c.tagArtist || c.artist || (isLive(c) ? 'Live station' : '')))));
+}
+
+function favAlbumCard(a) {
+  const card = document.createElement('div'); card.className = 'dv-card';
+  const cover = driveCover(a.name, a.songs);
+  const play = document.createElement('button'); play.className = 'dv-cardplay'; play.title = 'Play album'; play.innerHTML = PLAY_ICON;
+  play.onclick = e => { e.stopPropagation(); playAlbum(a.songs.map(favRegister), 0, card); };
+  cover.append(play, favBtn('album', () => a, 'cardfav'));
+  const t = document.createElement('div'); t.className = 'dv-ct'; t.dir = 'auto'; t.textContent = a.name;
+  const s = document.createElement('div'); s.className = 'dv-cs'; s.dir = 'auto'; s.textContent = a.sub || `${a.songs.length} songs`;
+  card.append(cover, t, s);
+  card.onclick = () => { favView = { type: 'album', key: a.key }; favRender(); };
+  return card;
+}
+
+function favAlbumsView(body) {
+  const list = Object.values(favs.albums).sort((a, b) => b.added - a.added);
+  if (!list.length) { body.innerHTML = '<div class="dv-empty">No favorite albums yet. Tap ♥ on an album card or album page in Google Drive.</div>'; return; }
+  const grid = document.createElement('div'); grid.className = 'dv-grid';
+  list.forEach(a => grid.appendChild(favAlbumCard(a)));
+  body.appendChild(grid);
+}
+
+function favAlbumView(body, a) {
+  const songs = a.songs.map(favRegister);
+  const back = document.createElement('div'); back.className = 'dv-crumbs';
+  const link = Object.assign(document.createElement('a'), { href: '#', textContent: 'Favorite albums' });
+  link.onclick = e => { e.preventDefault(); favView = { type: 'list' }; favRender(); };
+  back.append(link, Object.assign(document.createElement('span'), { className: 'dv-sep', textContent: '›' }),
+              Object.assign(document.createElement('span'), { textContent: a.name, dir: 'auto' }));
+  body.appendChild(back);
+  body.appendChild(driveHeader('Album', a.name, `${a.sub ? a.sub + ' · ' : ''}${songs.length} song${songs.length === 1 ? '' : 's'}`,
+    driveCover(a.name, songs, 'big'), songs, a));
+  body.appendChild(driveTrackList('Artist', songs.map((s, i) => driveTrack(s, i, r => playAlbum(songs, i, r), s.tagArtist || s.artist))));
+}
 
 // ---- my own streams (saved in this Chrome only) ----
 const CUSTOM_KEY = 'officeMusicCustom';
@@ -2022,11 +2241,17 @@ $('who').addEventListener('change', myName);
       tab = key; tabs.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === t)); applyFilter();
       if (key === 'oitzer') { if (!ozCurrent) ozShow({ type: 'home' }, false); else ozRender(); }
       if (key === 'drive') driveRender();
+      if (key === 'favsongs' || key === 'favalbums') { favView = { type: 'list' }; favRender(); }
       if (key === 'zing') zOpen();
     };
     tabs.appendChild(t);
   };
   addTab('all', 'אלעס');
+  addTab('favsongs', 'Favorite songs');
+  addTab('favalbums', 'Favorite albums');
+  const fv = document.createElement('section'); fv.id = 'favsec'; fv.dataset.group = 'fav'; fv.hidden = true; fv.dir = 'ltr';
+  fv.innerHTML = '<h2 id="favtitle">Favorites</h2><div id="favbody"></div>';
+  root.appendChild(fv);
   addTab('mine', 'My streams');
   addTab('oitzer', 'אוצר הניגונים');
   addTab('drive', 'Google Drive');
@@ -2130,8 +2355,9 @@ $('who').addEventListener('change', myName);
     const tb = $('tabs'), head = txt => Object.assign(document.createElement('div'), { className: 'sidehead', textContent: txt });
     const sources = ['mine', 'oitzer', 'drive', 'zing'];
     const firstSource = [...tb.children].find(b => sources.includes(b.dataset.key));
-    const firstGroup = [...tb.children].find(b => b.dataset.key && b.dataset.key !== 'all' && !sources.includes(b.dataset.key));
+    const firstGroup = [...tb.children].find(b => b.dataset.key && b.dataset.key !== 'all' && !sources.includes(b.dataset.key) && !b.dataset.key.startsWith('fav'));
     if (firstSource) tb.insertBefore(head('Sources'), firstSource);
+    const firstFav = tb.querySelector('[data-key="favsongs"]'); if (firstFav) tb.insertBefore(head('Library'), firstFav);
     if (firstGroup) tb.insertBefore(head('Yiddish24'), firstGroup);
     tb.querySelector('[data-key="all"]').textContent = 'Home';
   })();
