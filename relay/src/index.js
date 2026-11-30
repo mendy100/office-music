@@ -6,6 +6,8 @@
 //   /r/<file name>   ->  https://api.oitzerhanigunim.org/api/files/recordings/<file name>   (Oitzer HaNigunim recording)
 //   /d/<file id>     ->  a Google Drive file shared as "Anyone with the link"                (audio file)
 //   /df/<folder id>  ->  JSON list of a shared Google Drive folder: its songs and its sub-folders' songs
+//   /dtags?ids=...   ->  artist / title / album read from the MP3 files' tags
+//   /dart/<file id>  ->  a song's embedded cover picture
 //
 // Zing:   the Zing tab's sign-in, browsing, search and audio (see the Zing section below).
 // Anything else is refused, so this can't be used as a general proxy.
@@ -36,6 +38,13 @@ export default {
       const id = url.pathname.slice(3);
       if (!DRIVE_ID.test(id)) return new Response("bad file id", { status: 400 });
       return relayAudio(request, DRIVE_FILE(id), 3600);
+    }
+
+    if (url.pathname === "/dtags") return dtags(url);
+    if (url.pathname.startsWith("/dart/")) {
+      const id = url.pathname.slice(6);
+      if (!DRIVE_ID.test(id)) return new Response("bad file id", { status: 400 });
+      try { return await dart(id); } catch (e) { return new Response("could not read the file", { status: 502, headers: cors() }); }
     }
 
     if (url.pathname.startsWith("/df/")) {
@@ -102,6 +111,128 @@ async function driveTree(id) {
     catch (e) { return { id: s.id, name: s.name, songs: [] }; }
   }));
   return { id, name: root.name, songs: songs(root), albums };
+}
+
+// ---- MP3 tags (ID3) of Drive files: artist / title / album, and the cover picture ----
+//   /dtags?ids=<id>,<id>,...  -> JSON { <id>: { title, artist, album, albumArtist, art } }   (up to 20 ids per call)
+//   /dart/<id>                -> the song's embedded cover picture (404 if it has none)
+// Only the first part of each file is read (the tags sit at the start), not the whole song.
+const TAG_BYTES = 131072;          // 128 KB covers the text tags of almost every MP3
+const ART_MAX = 4 * 1024 * 1024;   // never read more than 4 MB looking for a cover
+
+async function driveHead(id, bytes) {
+  const r = await fetch(DRIVE_FILE(id), { headers: { "User-Agent": UA, Range: `bytes=0-${bytes - 1}` }, redirect: "follow" });
+  if (!r.ok && r.status !== 206) throw new Error("drive " + r.status);
+  return new Uint8Array(await r.arrayBuffer());
+}
+
+const u32 = (b, o) => ((b[o] << 24) >>> 0) + (b[o + 1] << 16) + (b[o + 2] << 8) + b[o + 3];
+const syncsafe = (b, o) => ((b[o] & 0x7f) << 21) | ((b[o + 1] & 0x7f) << 14) | ((b[o + 2] & 0x7f) << 7) | (b[o + 3] & 0x7f);
+const ascii = (b, o, n) => String.fromCharCode(...b.subarray(o, o + n));
+
+function id3(buf) {
+  if (buf.length < 10 || buf[0] !== 0x49 || buf[1] !== 0x44 || buf[2] !== 0x33) return null;   // "ID3"
+  const ver = buf[3], flags = buf[5], size = syncsafe(buf, 6);
+  let o = 10;
+  const end = Math.min(buf.length, 10 + size);
+  if (flags & 0x40 && ver >= 3) o += ver === 4 ? syncsafe(buf, 10) : u32(buf, 10) + 4;     // skip extended header
+  const frames = [];
+  const hdr = ver === 2 ? 6 : 10;
+  while (o + hdr <= end) {
+    const fid = ascii(buf, o, ver === 2 ? 3 : 4);
+    if (!/^[A-Z0-9]{3,4}$/.test(fid)) break;                                                  // padding reached
+    const fsize = ver === 2 ? (buf[o + 3] << 16) | (buf[o + 4] << 8) | buf[o + 5]
+                : ver === 4 ? syncsafe(buf, o + 4) : u32(buf, o + 4);
+    if (fsize <= 0) break;
+    frames.push({ id: fid, start: o + hdr, size: fsize, complete: o + hdr + fsize <= buf.length });
+    o += hdr + fsize;
+  }
+  return { ver, size, frames };
+}
+
+// Text in old MP3s is often Hebrew saved as Windows-1255 but labelled "Latin-1".
+function decode1255(b) {
+  let s = "";
+  for (const c of b) {
+    if (c >= 0xe0 && c <= 0xfa) s += String.fromCharCode(0x05d0 + c - 0xe0);
+    else if (c >= 0xc0 && c <= 0xd2) s += String.fromCharCode(0x05b0 + c - 0xc0);
+    else s += String.fromCharCode(c);
+  }
+  return s;
+}
+function idText(b) {
+  if (!b.length) return "";
+  const enc = b[0], d = b.subarray(1);
+  let s;
+  if (enc === 1) {
+    if (d[0] === 0xfe && d[1] === 0xff) s = new TextDecoder("utf-16be").decode(d.subarray(2));
+    else if (d[0] === 0xff && d[1] === 0xfe) s = new TextDecoder("utf-16le").decode(d.subarray(2));
+    else s = new TextDecoder("utf-16le").decode(d);
+  } else if (enc === 2) s = new TextDecoder("utf-16be").decode(d);
+  else if (enc === 3) s = new TextDecoder("utf-8").decode(d);
+  else s = decode1255(d);
+  return s.split("\u0000").filter(Boolean)[0]?.trim() || "";
+}
+
+function readTags(buf) {
+  const t = id3(buf);
+  if (!t) return { title: "", artist: "", album: "", albumArtist: "", art: false };
+  const get = (...ids) => {
+    const f = t.frames.find(x => ids.includes(x.id) && x.complete);
+    return f ? idText(buf.subarray(f.start, f.start + f.size)) : "";
+  };
+  return {
+    title: get("TIT2", "TT2"),
+    artist: get("TPE1", "TP1"),
+    album: get("TALB", "TAL"),
+    albumArtist: get("TPE2", "TP2"),
+    art: t.frames.some(x => x.id === "APIC" || x.id === "PIC"),
+  };
+}
+
+// APIC: enc, mime\0, type, description\0 (in enc), data      PIC (v2.2): enc, 3-char format, type, description\0, data
+function extractArt(buf, t) {
+  const f = t.frames.find(x => (x.id === "APIC" || x.id === "PIC") && x.complete);
+  if (!f) return null;
+  const b = buf.subarray(f.start, f.start + f.size);
+  const enc = b[0];
+  let o = 1, mime;
+  if (f.id === "PIC") { mime = ascii(b, 1, 3).toLowerCase() === "png" ? "image/png" : "image/jpeg"; o = 4; }
+  else { const z = b.indexOf(0, 1); mime = ascii(b, 1, z - 1) || "image/jpeg"; o = z + 1; if (!mime.includes("/")) mime = "image/" + mime.toLowerCase(); }
+  o += 1;                                                         // picture type
+  if (enc === 1 || enc === 2) { while (o + 1 < b.length && !(b[o] === 0 && b[o + 1] === 0)) o += 2; o += 2; }
+  else { while (o < b.length && b[o] !== 0) o++; o += 1; }
+  return { mime, data: b.subarray(o) };
+}
+
+async function dtags(url) {
+  const ids = (url.searchParams.get("ids") || "").split(",").map(s => s.trim()).filter(id => DRIVE_ID.test(id)).slice(0, 20);
+  const out = {};
+  await Promise.all(ids.map(async id => {
+    try { out[id] = readTags(await driveHead(id, TAG_BYTES)); }
+    catch (e) { out[id] = null; }
+  }));
+  const h = cors();
+  h.set("Content-Type", "application/json; charset=utf-8");
+  h.set("Cache-Control", "public, max-age=86400");
+  return new Response(JSON.stringify(out), { headers: h });
+}
+
+async function dart(id) {
+  let buf = await driveHead(id, TAG_BYTES);
+  let t = id3(buf);
+  if (!t) return new Response("no tags", { status: 404, headers: cors() });
+  let art = extractArt(buf, t);
+  if (!art && t.frames.some(x => x.id === "APIC" || x.id === "PIC") && t.size + 10 > buf.length) {
+    buf = await driveHead(id, Math.min(t.size + 10, ART_MAX));    // the picture is further in: read up to the end of the tags
+    t = id3(buf);
+    art = t && extractArt(buf, t);
+  }
+  if (!art || !art.data.length) return new Response("no picture", { status: 404, headers: cors() });
+  const h = cors();
+  h.set("Content-Type", art.mime);
+  h.set("Cache-Control", "public, max-age=604800");
+  return new Response(art.data, { headers: h });
 }
 
 function decode(s) {
