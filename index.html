@@ -83,7 +83,7 @@
   /* player bar */
   .player { position: fixed; inset: auto 0 0 0; background: var(--player); color: var(--player-ink); z-index: 20;
     box-shadow: 0 -4px 16px rgba(0,0,0,.18); }
-  .pl { display: flex; align-items: center; gap: 14px; min-height: 80px; padding: 8px 0; }
+  .pl { min-height: 88px; padding: 10px 0; }
   .pl .thumb { width: 60px; height: 60px; border-radius: 6px; background: #44474f center / cover no-repeat; flex: none; }
   .pl .s.c { font-size: 12px; opacity: .85; }
   #artist:empty { display: none; }
@@ -105,6 +105,67 @@
     .vol { flex: 1 1 100%; }
     body { padding-bottom: 140px; }
     .grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px; }
+  }
+
+  /* ---- speaker player ---- */
+  .pl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 1.3fr) minmax(0, 1fr); gap: 18px; align-items: center; }
+  .pl-now { display: flex; align-items: center; gap: 12px; min-width: 0; cursor: pointer; border-radius: 8px; }
+  .pl-now:hover .t { text-decoration: underline; }
+  .pl-mid { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+  .pl-right { display: flex; align-items: center; justify-content: flex-end; gap: 12px; min-width: 0; }
+  .pl-right .vol { flex: 0 1 220px; }
+  .ctrls { display: flex; align-items: center; gap: 14px; }
+  .tbtn { width: 34px; height: 34px; background: none; color: var(--player-ink); opacity: .85; }
+  .tbtn svg, .pbtn svg { width: 22px; height: 22px; }
+  .tbtn:hover { opacity: 1; background: rgba(255,255,255,.08); }
+  .tbtn:disabled { opacity: .25; cursor: default; background: none; }
+  .pbtn { width: 44px; height: 44px; background: var(--player-ink); color: var(--player); }
+  .pbtn:hover { transform: scale(1.05); }
+  .pbtn:disabled { opacity: .35; cursor: default; transform: none; }
+  .pbtn .i-pause, .playing .pbtn .i-play { display: none; }
+  .playing .pbtn .i-pause { display: block; }
+  .prog { display: flex; align-items: center; gap: 8px; width: 100%; max-width: 520px; }
+  .prog .tm { font-size: 11px; color: var(--player-muted); font-variant-numeric: tabular-nums; min-width: 34px; text-align: center; }
+  .prog .seek { flex: 1; accent-color: var(--player-ink); height: 4px; cursor: pointer; }
+  .prog .live { display: none; flex: 1; text-align: center; font-size: 11px; font-weight: 700; letter-spacing: .08em; color: var(--stop); }
+  .is-live .prog .seek, .is-live .prog .tm { display: none; }
+  .is-live .prog .live { display: block; }
+  .no-media .prog { visibility: hidden; }
+
+  .np { position: fixed; inset: 0; z-index: 40; background: rgba(10,11,14,.55); backdrop-filter: blur(6px);
+    display: flex; align-items: flex-end; justify-content: center; }
+  .np[hidden] { display: none; }
+  .np-box { position: relative; width: min(980px, 100%); max-height: 92vh; overflow: auto; background: var(--player); color: var(--player-ink);
+    border-radius: 18px 18px 0 0; padding: 26px 28px 30px; box-shadow: 0 -10px 40px rgba(0,0,0,.4); }
+  .np-close { position: absolute; top: 10px; right: 14px; width: 36px; height: 36px; border: 0; border-radius: 50%;
+    background: rgba(255,255,255,.08); color: var(--player-ink); font-size: 22px; line-height: 1; cursor: pointer; }
+  .np-main { display: grid; grid-template-columns: minmax(200px, 340px) 1fr; gap: 28px; margin-top: 22px; }
+  .np-art { aspect-ratio: 1; border-radius: 12px; background: #44474f center / cover no-repeat; box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+  .np-side { display: flex; flex-direction: column; min-width: 0; }
+  .np-t { font-size: 24px; font-weight: 800; line-height: 1.2; }
+  .np-a { font-size: 15px; color: var(--player-muted); margin-top: 4px; }
+  .np-s { font-size: 13px; color: var(--player-muted); margin-top: 2px; }
+  .np-ctl { margin: 18px 0 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .np-ctl .ctrls { gap: 22px; }
+  .np-ctl .pbtn { width: 56px; height: 56px; }
+  .np-ctl .pbtn svg { width: 28px; height: 28px; }
+  .np-ctl .prog { max-width: none; }
+  .np-vol { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--player-muted); }
+  .np-vol input { flex: 1; accent-color: var(--blue); }
+  .np-qh { margin: 18px 0 6px; font-weight: 700; }
+  .np-q { display: grid; gap: 2px; max-height: 260px; overflow: auto; }
+  .np-qi { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px; cursor: pointer; font-size: 14px; }
+  .np-qi:hover { background: rgba(255,255,255,.07); }
+  .np-qi .n { width: 22px; text-align: right; color: var(--player-muted); font-variant-numeric: tabular-nums; flex: none; }
+  .np-qi .tt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .np-qi.cur { color: #7da2ff; font-weight: 700; }
+  .np-empty { color: var(--player-muted); font-size: 13px; }
+  @media (max-width: 760px) {
+    .pl { grid-template-columns: 1fr; gap: 8px; }
+    .pl-right { justify-content: space-between; }
+    .np-main { grid-template-columns: 1fr; }
+    .np-art { max-width: 260px; margin: 0 auto; width: 100%; }
+    body { padding-bottom: 210px; }
   }
 
   /* my own streams */
@@ -226,24 +287,71 @@
 
 <main class="wrap" id="channels"></main>
 
-<div class="player">
+<div class="player" dir="ltr">
   <div class="wrap pl">
-    <div class="thumb" id="thumb"></div>
-    <div class="info">
-      <div class="t" id="title">פארבינדט…</div>
-      <div class="s" id="artist"></div>
-      <div class="s c"><span class="dot" id="dot"></span><span id="sub">Office speaker</span></div>
+    <div class="pl-now" id="opennp" title="Open Now Playing">
+      <div class="thumb" id="thumb"></div>
+      <div class="info" dir="auto">
+        <div class="t" id="title">פארבינדט…</div>
+        <div class="s" id="artist"></div>
+        <div class="s c"><span class="dot" id="dot"></span><span id="sub">Office speaker</span></div>
+      </div>
     </div>
-    <div class="vol">
-      <button class="btn vbtn" id="down" aria-label="שטילער">−</button>
-      <input type="range" id="vol" min="0" max="100" step="1" aria-label="וואליום">
-      <button class="btn vbtn" id="up" aria-label="הויכער">+</button>
-      <span class="n" id="voln">–</span>
+    <div class="pl-mid">
+      <div class="ctrls">
+        <button class="btn tbtn" data-act="prev" title="Previous" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z" fill="currentColor"/></svg></button>
+        <button class="btn pbtn" data-act="toggle" title="Play / pause" aria-label="Play / pause"><svg class="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg><svg class="i-pause" viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg></button>
+        <button class="btn tbtn" data-act="next" title="Next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z" fill="currentColor"/></svg></button>
+      </div>
+      <div class="prog">
+        <span class="tm" data-p="cur">0:00</span>
+        <input type="range" class="seek" data-p="seek" min="0" max="100" step="1" value="0" aria-label="Position">
+        <span class="live" data-p="live">LIVE</span>
+        <span class="tm" data-p="dur">0:00</span>
+      </div>
     </div>
-    <google-cast-launcher title="פארבינדן צום ספיקער"></google-cast-launcher>
-    <button class="btn stopbtn" id="stop" aria-label="סטאפ" title="סטאפ">
-      <svg width="16" height="16" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" rx="2" fill="currentColor"/></svg>
-    </button>
+    <div class="pl-right">
+      <div class="vol">
+        <button class="btn vbtn" id="down" aria-label="Quieter">−</button>
+        <input type="range" id="vol" min="0" max="100" step="1" aria-label="Volume">
+        <button class="btn vbtn" id="up" aria-label="Louder">+</button>
+        <span class="n" id="voln">–</span>
+      </div>
+      <google-cast-launcher title="Connect to the speaker"></google-cast-launcher>
+      <button class="btn stopbtn" id="stop" aria-label="Stop" title="Stop">
+        <svg width="16" height="16" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" rx="2" fill="currentColor"/></svg>
+      </button>
+    </div>
+  </div>
+</div>
+
+<div class="np" id="np" hidden dir="ltr">
+  <div class="np-box">
+    <button class="np-close" id="npclose" title="Close" aria-label="Close">⌄</button>
+    <div class="np-main">
+      <div class="np-art" id="npart"></div>
+      <div class="np-side">
+        <div class="np-t" id="npt" dir="auto"></div>
+        <div class="np-a" id="npa" dir="auto"></div>
+        <div class="np-s" id="nps" dir="auto"></div>
+        <div class="np-ctl">
+          <div class="ctrls">
+        <button class="btn tbtn" data-act="prev" title="Previous" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z" fill="currentColor"/></svg></button>
+        <button class="btn pbtn" data-act="toggle" title="Play / pause" aria-label="Play / pause"><svg class="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg><svg class="i-pause" viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg></button>
+        <button class="btn tbtn" data-act="next" title="Next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z" fill="currentColor"/></svg></button>
+      </div>
+      <div class="prog">
+        <span class="tm" data-p="cur">0:00</span>
+        <input type="range" class="seek" data-p="seek" min="0" max="100" step="1" value="0" aria-label="Position">
+        <span class="live" data-p="live">LIVE</span>
+        <span class="tm" data-p="dur">0:00</span>
+      </div>
+        </div>
+        <div class="np-vol"><span>Volume</span><input type="range" id="npvol" min="0" max="100" step="1" aria-label="Volume"><span id="npvoln">–</span></div>
+        <div class="np-qh" id="npqh">Up next</div>
+        <div class="np-q" id="npq"></div>
+      </div>
+    </div>
   </div>
 </div>
 <div class="toast" id="toast"></div>
@@ -455,6 +563,7 @@ function render(s) {
   }
   document.querySelectorAll('.card').forEach(c => c.classList.toggle('on', c.dataset.url === current));
   document.querySelectorAll('.ozrec, .zrow').forEach(e => e.classList.toggle('on', e.dataset.url === current));
+  if (typeof paintPlayer === 'function' && $('np')) paintPlayer();
 }
 
 async function play(card) { return playEntry(byUrl[card.dataset.url], card); }
@@ -995,6 +1104,105 @@ function zingRow(t) {
   };
   return row;
 }
+
+// ---- speaker player: play/pause, seek, next/previous, Now Playing screen ----
+const fmtTime = s => (!isFinite(s) || s < 0) ? '0:00' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+let seekingUntil = 0;
+
+function mediaSession() {
+  const s = liveSession && liveSession();
+  return s && s.getMediaSession ? s.getMediaSession() : null;
+}
+
+function playbackInfo() {
+  if (!player || !player.isConnected) return null;
+  const ms = mediaSession();
+  const S = chrome.cast.media;
+  const stream = (player.mediaInfo && player.mediaInfo.streamType) || (ms && ms.media && ms.media.streamType);
+  const dur = player.duration || (ms && ms.media && ms.media.duration) || 0;
+  const cur = player.isMediaLoaded ? player.currentTime : (ms && ms.getEstimatedTime ? ms.getEstimatedTime() : 0);
+  const state = player.isMediaLoaded ? player.playerState : (ms && ms.playerState);
+  const items = (ms && ms.items) || [];
+  const idx = items.findIndex(i => i.itemId === (ms && ms.currentItemId));
+  return {
+    has: !!(player.isMediaLoaded || (ms && ms.media)),
+    live: stream === S.StreamType.LIVE || !dur,
+    cur, dur, playing: state === S.PlayerState.PLAYING || state === S.PlayerState.BUFFERING,
+    items, idx, ms,
+  };
+}
+
+function paintPlayer() {
+  const p = playbackInfo();
+  const roots = [document.querySelector('.player'), $('np')];
+  roots.forEach(r => {
+    r.classList.toggle('no-media', !p || !p.has);
+    r.classList.toggle('is-live', !!(p && p.has && p.live));
+    r.classList.toggle('playing', !!(p && p.playing));
+    r.querySelectorAll('[data-act="toggle"]').forEach(b => b.disabled = !(p && p.has));
+    r.querySelectorAll('[data-act="prev"]').forEach(b => b.disabled = !(p && p.items.length > 1 && p.idx > 0));
+    r.querySelectorAll('[data-act="next"]').forEach(b => b.disabled = !(p && p.items.length > 1 && p.idx > -1 && p.idx < p.items.length - 1));
+    if (p && p.has && !p.live) {
+      r.querySelectorAll('[data-p="cur"]').forEach(e => { if (Date.now() > seekingUntil) e.textContent = fmtTime(p.cur); });
+      r.querySelectorAll('[data-p="dur"]').forEach(e => e.textContent = fmtTime(p.dur));
+      r.querySelectorAll('[data-p="seek"]').forEach(e => { e.max = Math.max(1, Math.floor(p.dur)); if (Date.now() > seekingUntil) e.value = Math.floor(p.cur); });
+    }
+  });
+  if (!$('np').hidden) paintNowPlaying(p);
+}
+
+function paintNowPlaying(p) {
+  $('npart').style.backgroundImage = $('thumb').style.backgroundImage || '';
+  $('npt').textContent = $('title').textContent;
+  $('npa').textContent = $('artist').textContent;
+  $('nps').textContent = $('sub').textContent;
+  $('npvol').value = $('vol').value; $('npvoln').textContent = $('voln').textContent;
+  const q = $('npq'), items = (p && p.items) || [];
+  const key = items.map(i => i.itemId).join(',') + '|' + (p && p.idx);
+  if (q.dataset.key === key) return;                       // only rebuild the list when it changes
+  q.dataset.key = key; q.innerHTML = '';
+  $('npqh').hidden = items.length < 2;
+  if (items.length < 2) { q.innerHTML = '<div class="np-empty">Play an album from the Google Drive tab to see what\'s up next.</div>'; return; }
+  items.forEach((it, i) => {
+    const md = (it.media && it.media.metadata) || {};
+    const row = document.createElement('div'); row.className = 'np-qi' + (i === p.idx ? ' cur' : '');
+    row.innerHTML = '<span class="n"></span><span class="tt" dir="auto"></span>';
+    row.querySelector('.n').textContent = i === p.idx ? '▶' : String(i + 1);
+    row.querySelector('.tt').textContent = md.title || `Song ${i + 1}`;
+    row.onclick = () => p.ms && p.ms.queueJumpToItem(it.itemId, () => setTimeout(paintPlayer, 300), () => toast('Could not jump to that song'));
+    q.appendChild(row);
+  });
+}
+
+function playerAction(act) {
+  const p = playbackInfo(); if (!p || !p.has) return;
+  if (act === 'toggle') {
+    if (player.isMediaLoaded) controller.playOrPause();
+    else if (p.ms) (p.playing ? p.ms.pause(null, paintPlayer, () => {}) : p.ms.play(null, paintPlayer, () => {}));
+  } else if (act === 'next' && p.ms) p.ms.queueNext(() => setTimeout(paintPlayer, 300), () => toast('No next song'));
+  else if (act === 'prev' && p.ms) p.ms.queuePrev(() => setTimeout(paintPlayer, 300), () => toast('No previous song'));
+}
+
+function seekTo(sec) {
+  const p = playbackInfo(); if (!p || !p.has || p.live) return;
+  seekingUntil = Date.now() + 1500;
+  if (player.isMediaLoaded) { player.currentTime = sec; controller.seek(); }
+  else if (p.ms) { const r = new chrome.cast.media.SeekRequest(); r.currentTime = sec; p.ms.seek(r, paintPlayer, () => {}); }
+}
+
+document.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); playerAction(b.dataset.act); }));
+document.querySelectorAll('[data-p="seek"]').forEach(r => {
+  r.addEventListener('input', () => { seekingUntil = Date.now() + 60000;
+    r.closest('.prog').querySelector('[data-p="cur"]').textContent = fmtTime(+r.value); });
+  r.addEventListener('change', () => seekTo(+r.value));
+});
+$('opennp').onclick = () => { $('np').hidden = false; $('npq').dataset.key = ''; paintPlayer(); };
+$('npclose').onclick = () => { $('np').hidden = true; };
+$('np').addEventListener('click', e => { if (e.target === $('np')) $('np').hidden = true; });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') $('np').hidden = true; });
+$('npvol').addEventListener('input', e => { $('vol').value = e.target.value; dragging = true; sendVolume(e.target.value); });
+$('npvol').addEventListener('change', () => { dragging = false; volLockUntil = Date.now() + 2500; });
+setInterval(paintPlayer, 1000);
 
 // ---- my own streams (saved in this Chrome only) ----
 const CUSTOM_KEY = 'officeMusicCustom';
