@@ -1980,7 +1980,8 @@ function playbackInfo() {
   return {
     has: !!(player.isMediaLoaded || (ms && ms.media)),
     live: stream === S.StreamType.LIVE || !dur,
-    cur, dur, playing: state === S.PlayerState.PLAYING || state === S.PlayerState.BUFFERING,
+    // MP3s without an exact length get an estimated one that can be too short: never show the time past the end
+    cur, dur: dur ? Math.max(dur, cur) : dur, playing: state === S.PlayerState.PLAYING || state === S.PlayerState.BUFFERING,
     items, idx, ms,
   };
 }
