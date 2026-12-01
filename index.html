@@ -605,7 +605,7 @@
   .pl .thumb { border: 2px solid var(--line); border-radius: 6px; }
   .pbtn { background: var(--blue); color: var(--ink); border: 2px solid var(--line); box-shadow: var(--shadow-s); border-radius: 10px; }
   .tbtn { color: var(--ink); }
-  .tbtn.rpt.on { color: var(--blue); }
+  .tbtn.rpt.on, .tbtn.shf.on { color: var(--blue); }
   .tbtn.rpt { position: relative; }
   .tbtn.rpt .one { display: none; position: absolute; top: 1px; right: 0; min-width: 13px; height: 13px; border-radius: 7px;
                    background: var(--blue); color: #fff; font: 800 9px/13px system-ui, sans-serif; text-align: center; }
@@ -672,6 +672,7 @@
     </div>
     <div class="pl-mid">
       <div class="ctrls">
+        <button class="btn tbtn shf" data-act="shuffle" title="Shuffle" aria-label="Shuffle"><svg viewBox="0 0 24 24"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z" fill="currentColor"/></svg></button>
         <button class="btn tbtn" data-act="prev" title="Previous" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z" fill="currentColor"/></svg></button>
         <button class="btn pbtn" data-act="toggle" title="Play / pause" aria-label="Play / pause"><svg class="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg><svg class="i-pause" viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg></button>
         <button class="btn tbtn" data-act="next" title="Next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z" fill="currentColor"/></svg></button>
@@ -710,6 +711,7 @@
         <div class="np-s" id="nps" dir="auto"></div>
         <div class="np-ctl">
           <div class="ctrls">
+        <button class="btn tbtn shf" data-act="shuffle" title="Shuffle" aria-label="Shuffle"><svg viewBox="0 0 24 24"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z" fill="currentColor"/></svg></button>
         <button class="btn tbtn" data-act="prev" title="Previous" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z" fill="currentColor"/></svg></button>
         <button class="btn pbtn" data-act="toggle" title="Play / pause" aria-label="Play / pause"><svg class="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg><svg class="i-pause" viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg></button>
         <button class="btn tbtn" data-act="next" title="Next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z" fill="currentColor"/></svg></button>
@@ -1769,6 +1771,8 @@ async function playAlbum(songs, start, el) {
     const by = myName();
     // Cast refuses any message over 64 KB, so a long list goes in pieces: first the songs around the one picked,
     // then the rest is added in the background (see queueRest).
+    shuffleOrig = songs.map(c => c.url);
+    if (shuffleOn && songs.length > 2) { songs = [songs[start], ...shuffled(songs.filter((_, i) => i !== start))]; start = 0; }
     const parts = queueParts(songs, start);
     const items = parts.first.map(c => castQueueItem(c, by));
     const req = new chrome.cast.media.QueueLoadRequest(items);
@@ -2093,6 +2097,10 @@ function paintSidePanels(p) {
   if (bf) { const ch = current && byUrl[current]; bf.hidden = !ch; if (ch) { bf.dataset.favKind = 'song'; bf.dataset.favKey = current; favPaintOne(bf); } }
   const fill = $('pfill');
   if (fill) fill.style.width = (p && p.has && !p.live && p.dur) ? `${Math.min(100, p.cur / p.dur * 100)}%` : (p && p.has && p.live ? '100%' : '0');
+  document.querySelectorAll('[data-act="shuffle"]').forEach(b => {
+    b.classList.toggle('on', shuffleOn);
+    b.title = shuffleOn ? 'Shuffle is on (click to play in order)' : 'Shuffle';
+  });
   document.querySelectorAll('[data-act="repeat"]').forEach(b => {
     const R = chrome.cast.media.RepeatMode, mode = p && p.ms && p.ms.repeatMode;
     b.disabled = !(p && p.has && !p.live && p.ms);
@@ -2159,7 +2167,34 @@ function paintNowPlaying(p) {
   });
 }
 
+// ---- shuffle: a setting in this Chrome. When on, albums and playlists play in a random order
+// (the song you clicked first), and turning it on or off re-orders what's left on the speaker right away.
+var shuffleOn = (() => { try { return localStorage.getItem('officeMusicShuffle') === '1'; } catch (e) { return false; } })();
+var shuffleOrig = null;          // the list's real order (song addresses), to put it back when shuffle goes off
+
+function toggleShuffle() {
+  shuffleOn = !shuffleOn;
+  try { localStorage.setItem('officeMusicShuffle', shuffleOn ? '1' : '0'); } catch (e) {}
+  paintPlayer();
+  const p = playbackInfo();
+  const items = (p && !p.remote && p.ms && p.items) || [];
+  if (items.length < 3 || p.idx < 0) return toast(shuffleOn ? 'Shuffle on' : 'Shuffle off');
+  const cur = items[p.idx], urlOf = it => it.media && it.media.contentId;
+  let order;
+  if (shuffleOn) {
+    if (!shuffleOrig) shuffleOrig = items.map(urlOf);
+    order = [cur, ...shuffled(items.filter(it => it !== cur))];        // what's playing stays; everything else is mixed after it
+  } else {
+    const pos = new Map((shuffleOrig || items.map(urlOf)).map((u, i) => [u, i]));
+    order = items.slice().sort((a, b) => (pos.has(urlOf(a)) ? pos.get(urlOf(a)) : 1e9) - (pos.has(urlOf(b)) ? pos.get(urlOf(b)) : 1e9));
+  }
+  p.ms.queueReorderItems(new chrome.cast.media.QueueReorderItemsRequest(order.map(it => it.itemId)),
+    () => { toast(shuffleOn ? 'Shuffle on: the rest of the list is mixed' : 'Shuffle off: back in order'); setTimeout(paintPlayer, 300); },
+    () => toast(shuffleOn ? 'Shuffle on (from the next album)' : 'Shuffle off'));
+}
+
 function playerAction(act) {
+  if (act === 'shuffle') return toggleShuffle();
   const p = playbackInfo(); if (!p || !p.has) return;
   if (p.remote) { if (ctx) ctx.requestSession().then(() => setTimeout(() => playerAction(act), 1200)).catch(() => {}); return; }
   if (act === 'toggle') {
