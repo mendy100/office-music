@@ -1955,6 +1955,8 @@ function loaderHTML(text, rows = 0) {
 
 // ---- speaker player: play/pause, seek, next/previous, Now Playing screen ----
 const fmtTime = s => (!isFinite(s) || s < 0) ? '0:00' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+// song lengths are rounded to the nearest second (like Zing / other players); the played time counts down normally
+const fmtLen = s => fmtTime(Math.round(s));
 let seekingUntil = 0;
 
 function mediaSession() {
@@ -1998,7 +2000,7 @@ function paintPlayer() {
     r.querySelectorAll('[data-act="next"]').forEach(b => b.disabled = !(p && p.items.length > 1 && p.idx > -1 && p.idx < p.items.length - 1));
     if (p && p.has && !p.live) {
       r.querySelectorAll('[data-p="cur"]').forEach(e => { if (Date.now() > seekingUntil) e.textContent = fmtTime(p.cur); });
-      r.querySelectorAll('[data-p="dur"]').forEach(e => e.textContent = fmtTime(p.dur));
+      r.querySelectorAll('[data-p="dur"]').forEach(e => e.textContent = fmtLen(p.dur));
       r.querySelectorAll('[data-p="seek"]').forEach(e => { e.max = Math.max(1, Math.floor(p.dur)); if (Date.now() > seekingUntil) e.value = Math.floor(p.cur); });
     }
   });
@@ -2050,7 +2052,7 @@ function paintSidePanels(p) {
     row.querySelector('.qt').textContent = $('title').textContent;
     row.querySelector('.qs').textContent = $('artist').textContent || $('sub').textContent;
     const qsrc = document.createElement('span'); row.querySelector('.qtx').appendChild(qsrc); paintSource(qsrc, current, true);
-    row.querySelector('.qtime').textContent = p.live ? 'LIVE' : fmtTime(p.dur);
+    row.querySelector('.qtime').textContent = p.live ? 'LIVE' : fmtLen(p.dur);
     now.appendChild(row);
   }
   const list = $('qlist'), items = (p && p.items) || [];
@@ -2067,7 +2069,7 @@ function paintSidePanels(p) {
     row.querySelector('.qart').style.background = qimg ? `#ccc url("${qimg}") center / cover no-repeat` : gradientFor(md.albumName || md.artist || md.title || 'q');
     row.querySelector('.qt').textContent = (md.title || `Song ${n + 1}`).replace(/^\d{1,3}[\s._-]+/, '');
     row.querySelector('.qs').textContent = md.artist || '';
-    row.querySelector('.qtime').textContent = it.media && it.media.duration ? fmtTime(it.media.duration) : '';
+    row.querySelector('.qtime').textContent = it.media && it.media.duration ? fmtLen(it.media.duration) : '';
     row.onclick = () => p.ms && p.ms.queueJumpToItem(it.itemId, () => setTimeout(paintPlayer, 300), () => toast('Could not jump to that song'));
     list.appendChild(row);
   });
