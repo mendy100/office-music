@@ -826,6 +826,13 @@ function makeStatus() {
       const name = m[1].trim();
       const ch = Object.values(byUrl).find(c => c.name === name);
       url = ch ? ch.url : null;
+      // not a song this page listed: the live board usually knows it (address, artist, picture)
+      if (!url && boardNow && boardNow.url && boardNow.title === name) {
+        url = boardNow.url;
+        if (!byUrl[url]) byUrl[url] = { url, name, artist: boardNow.artist || '', image: boardNow.image || null,
+          custom: /\/zing\//.test(url) ? 'zing' : /\.workers\.dev\/d\//.test(url) ? 'drive' : /\.workers\.dev\/r\//.test(url) ? 'oitzer' : undefined,
+          file: /\.workers\.dev\/(d|r)\//.test(url) };
+      }
       loaded = true;
     }
   }
@@ -2102,7 +2109,8 @@ function paintSidePanels(p) {
     b.title = shuffleOn ? 'Shuffle is on (click to play in order)' : 'Shuffle';
   });
   document.querySelectorAll('[data-act="repeat"]').forEach(b => {
-    const R = chrome.cast.media.RepeatMode, mode = p && p.ms && p.ms.repeatMode;
+    const R = (window.chrome && chrome.cast && chrome.cast.media && chrome.cast.media.RepeatMode) || {};   // Cast may still be loading
+    const mode = p && p.ms && p.ms.repeatMode;
     b.disabled = !(p && p.has && !p.live && p.ms);
     b.classList.toggle('on', mode === R.ALL || mode === R.SINGLE || mode === R.ALL_AND_SHUFFLE);
     b.classList.toggle('single', mode === R.SINGLE);
