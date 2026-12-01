@@ -280,6 +280,27 @@
   .qtx .srcbadge { margin-top: 3px; font-size: 10px; }
   #npsrc { margin: 6px 0 2px; }
 
+  /* ---- playlists ---- */
+  .plbtn { border: 0; background: none; color: var(--muted); width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
+    cursor: pointer; flex: none; padding: 0; }
+  .plbtn svg { width: 19px; height: 19px; }
+  .plbtn svg path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+  .plbtn:hover { color: var(--blue); }
+  .plbtn.barpl[hidden] { display: none; }
+  .plmenu { position: fixed; z-index: 60; min-width: 220px; max-width: 320px; max-height: 320px; overflow: auto; background: #fff; color: var(--ink);
+    border: 2px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); padding: 6px; display: grid; gap: 2px; }
+  .plmh { font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding: 4px 8px 6px; }
+  .plmenu button { border: 0; background: none; text-align: left; font: inherit; padding: 8px 10px; border-radius: 6px; cursor: pointer; color: var(--ink); }
+  .plmenu button:hover { background: var(--soft); }
+  .plmenu .plnew { color: var(--blue); font-weight: 700; border-top: 1px solid var(--soft); margin-top: 4px; }
+  .plctl { display: flex; gap: 4px; justify-content: flex-end; }
+  .plctl button { width: 28px; height: 28px; border: 2px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer; font: inherit; font-weight: 700; }
+  .plctl button:disabled { opacity: .3; cursor: default; }
+  .plctl button:last-child:hover { background: var(--stop); color: #fff; }
+  .dv-shuffle.danger:hover { border-color: var(--stop) !important; color: var(--stop); }
+  .side .tab[data-key="playlists"]::before { content: "≡"; font-weight: 800; }
+  .ztrack .plbtn { margin-inline-start: 4px; }
+
   /* ---- favorites ---- */
   .favbtn { border: 0; background: none; color: var(--muted); width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
     cursor: pointer; flex: none; padding: 0; }
@@ -295,7 +316,8 @@
   .favbtn.barfav { width: 36px; height: 36px; }
   .favbtn.barfav[hidden] { display: none; }
   .ozrec .favbtn { margin-inline-start: auto; }
-  .dv-th, .dv-tr { grid-template-columns: 40px minmax(0, 1.4fr) minmax(0, 1fr) 34px 40px !important; }
+  .dv-th, .dv-tr { grid-template-columns: 40px minmax(0, 1.4fr) minmax(0, 1fr) 34px 34px 40px !important; }
+  .pl-tracks .dv-th, .pl-tracks .dv-tr { grid-template-columns: 40px minmax(0, 1.4fr) minmax(0, 1fr) 34px 34px 40px 96px !important; }
   .favcover { background: linear-gradient(135deg, #ef6f52, #e0245e) !important; color: #fff; }
   .favcover svg { width: 46%; height: 46%; }
   .favcover svg path { fill: #fff; }
@@ -621,6 +643,7 @@
         <div class="s" id="artist"></div>
         <div class="s c"><span class="dot" id="dot"></span><span class="srcbadge" id="srcbadge" hidden></span><span id="sub">Office speaker</span></div>
       </div>
+      <button class="plbtn barpl" id="barpl" type="button" title="Add this song to a playlist" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h12M3 11h12M3 16h8M18 13v8M14 17h8"/></svg></button>
       <button class="favbtn barfav" id="barfav" type="button" title="Favorite this song" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.4-4.5-9.4-9C1.2 8.1 3.3 4.5 7 4.5c2.1 0 3.6 1.1 5 2.8 1.4-1.7 2.9-2.8 5-2.8 3.7 0 5.8 3.6 4.4 7-2 4.5-9.4 9-9.4 9z"/></svg></button>
     </div>
     <div class="pl-mid">
@@ -755,7 +778,7 @@ function hookSession() {
 }
 
 function makeStatus() {
-  if (!player || !player.isConnected) return { app: null, url: null, by: null, volume: 0, connected: false };
+  if (!player || !player.isConnected) return boardStatus() || { app: null, url: null, by: null, volume: 0, connected: false };
   // 1) the media this Chrome is attached to right now (updates immediately after switching channels)
   const sess = liveSession();
   const ms = currentMedia(sess);
@@ -822,6 +845,10 @@ function currentMedia(sess) {
   const own = sess && sess.getMediaSession ? sess.getMediaSession() : null;
   if (own && own.media) return own;
   if (queueMedia && queueMedia.media && sess && queueMedia.sessionId === sess.getSessionObj().sessionId) return queueMedia;
+  // music started by another PC / tab: Chrome hands it over on the raw session when we join
+  const so = sess && sess.getSessionObj ? sess.getSessionObj() : null;
+  const joined = so && so.media && so.media.find(m => m && m.media);
+  if (joined) return joined;
   return own;
 }
 let volLockUntil = 0;        // after a volume change, trust our slider for a moment
@@ -876,9 +903,20 @@ function setThumb(ch) {
 
 function paintBar() {
   const s = lastStatus; if (!s) return;
-  const ch = byUrl[s.url];
+  let ch = byUrl[s.url];
+  // a song this page never listed (started on another PC): use the title / artist / picture the speaker reports
+  if (!ch && s.url) {
+    const m = mediaSession(), md = m && m.media && m.media.metadata;
+    if (md && (md.title || md.artist)) {
+      const u = s.url;
+      ch = byUrl[u] = { url: u, name: md.title || 'Unknown song', artist: md.artist || '',
+        image: (md.images && md.images[0] && md.images[0].url) || null,
+        custom: /\/zing\//.test(u) ? 'zing' : /\.workers\.dev\/d\//.test(u) ? 'drive' : /\.workers\.dev\/r\//.test(u) ? 'oitzer' : undefined,
+        file: /\.workers\.dev\/(d|r)\//.test(u) };
+    }
+  }
   const sg = song && ch && song.url === ch.url && song.title ? song : null;
-  $('title').textContent = sg ? sg.title : ch ? ch.name : (s.app ? (s.title || s.app) : 'גארנישט שפילט');
+  $('title').textContent = sg ? sg.title : ch ? ch.name : (s.app ? 'Playing from another device' : 'גארנישט שפילט');
   $('artist').textContent = sg ? [sg.artist, sg.album].filter(Boolean).join(' · ') : (ch && ch.artist) || '';
   $('sub').textContent = ch ? [ch.custom === 'oitzer' ? 'אוצר הניגונים' : ch.custom === 'drive' ? 'Google Drive' : ch.custom === 'zing' ? 'Zing' : ch.name, s.by ? `אנגעהויבן דורך ${s.by}` : null].filter(Boolean).join(' · ')
                             : !s.connected ? 'קלויבט א סטרים, אדער דריקט דעם Cast קנעפל צו פארבינדן'
@@ -892,7 +930,7 @@ function render(s) {
   $('dot').classList.toggle('on', !!s.connected);
   paintBar();
   if (changed) refreshSong();
-  $('stop').disabled = !s.connected;   // once connected, Stop always works
+  $('stop').disabled = !s.connected && !s.remote;   // once connected (or something is playing), Stop works
   $('vol').disabled = $('down').disabled = $('up').disabled = !s.connected;
   if (!dragging && Date.now() > volLockUntil) {   // don't let a stale speaker report undo the user's change
     $('vol').value = s.volume;
@@ -901,6 +939,7 @@ function render(s) {
   document.querySelectorAll('.card').forEach(c => c.classList.toggle('on', c.dataset.url === current));
   document.querySelectorAll('.ozrec, .ztrack').forEach(e => e.classList.toggle('on', e.dataset.url === current));
   if (typeof paintPlayer === 'function' && $('np')) paintPlayer();
+  if (typeof boardPublish === 'function') boardPublish(s);
 }
 
 async function play(card) { return playEntry(byUrl[card.dataset.url], card); }
@@ -950,6 +989,7 @@ function applyFilter() {
   document.querySelectorAll('section').forEach(sec => {
     if (sec.id === 'ozsec') { sec.hidden = tab !== 'oitzer'; return; }   // has its own search
     if (sec.id === 'drivesec') { sec.hidden = tab !== 'drive'; return; }
+    if (sec.id === 'plsec') { sec.hidden = tab !== 'playlists'; return; }
     if (sec.id === 'favsec') { sec.hidden = !(tab === 'favsongs' || tab === 'favalbums'); return; }
     if (sec.id === 'zsec') { sec.hidden = tab !== 'zing'; return; }      // has its own search
     const tabOk = tab === 'all' || sec.dataset.group === tab;
@@ -1186,6 +1226,7 @@ async function ozNigun(body, s) {
     el.innerHTML = `<button class="ozplay small" title="שפיל אויפן ספיקער">${PLAY_ICON}</button><span class="ozmeta"></span><span class="ozdur"></span>`;
     el.querySelector('.ozmeta').textContent = r.artist || `רעקארדינג ${i + 1}`;
     el.querySelector('.ozdur').textContent = r.dur ? `${Math.floor(r.dur / 60)}:${String(r.dur % 60).padStart(2, '0')}` : '';
+    el.appendChild(plAddBtn(() => r));
     el.appendChild(favBtn('song', () => r));
     el.onclick = () => playEntry(r, el);
     box.appendChild(el);
@@ -1535,6 +1576,7 @@ function driveTrack(s, i, onPlay, third) {
   row.querySelector('.n').textContent = String(i + 1);
   row.querySelector('.dv-tt').textContent = s.name.replace(/^\d{1,3}[\s._-]+/, '');   // "01 Song" -> "Song"
   row.querySelector('.dv-al').textContent = third || '';
+  row.insertBefore(plAddBtn(() => byUrl[s.url] || s), row.querySelector('.dv-tplay'));
   row.insertBefore(favBtn('song', () => byUrl[s.url] || s), row.querySelector('.dv-tplay'));
   row.onclick = () => onPlay(row);
   return row;
@@ -1542,7 +1584,7 @@ function driveTrack(s, i, onPlay, third) {
 
 function driveTrackList(head3, rows) {
   const list = document.createElement('div'); list.className = 'dv-tracks';
-  list.innerHTML = `<div class="dv-th"><span>#</span><span>Title</span><span>${head3}</span><span></span><span></span></div>`;
+  list.innerHTML = `<div class="dv-th"><span>#</span><span>Title</span><span>${head3}</span><span></span><span></span><span></span></div>`;
   rows.forEach(r => list.appendChild(r));
   return list;
 }
@@ -1860,7 +1902,7 @@ function zTrackRow(t, c, num, songs, index, moreFrom, tracks) {
   const lead = num ? zel('span', 'znum', String(num)) : zImg(t.image, 'zthumb');
   const main = zel('div', 'zmain'); main.append(zel('div', 'ztitle', t.name), zel('div', 'zartist', t.artist));
   const play = zel('button', 'zplay'); play.type = 'button'; play.title = 'Play on the speaker'; play.innerHTML = PLAY_ICON;
-  row.append(lead, main, t.premium ? zel('span', 'zbadge inline', 'Z+') : zel('span'), zel('span', 'zdur', zDur(t.duration)), play);
+  row.append(lead, main, t.premium ? zel('span', 'zbadge inline', 'Z+') : zel('span'), zel('span', 'zdur', zDur(t.duration)), plAddBtn(() => byUrl[c.url] || c), play);
   row.onclick = async () => {
     if (c.url === current) return $('stop').click();
     if (!songs) return playEntry(c, row);
@@ -1921,7 +1963,12 @@ function mediaSession() {
 }
 
 function playbackInfo() {
-  if (!player || !player.isConnected) return null;
+  if (!player || !player.isConnected) {                     // not connected: estimate from the board
+    const b = boardStatus() && boardNow; if (!b) return null;
+    const el = b.state === 'playing' ? (Date.now() - b.at) / 1000 : 0;
+    return { has: true, remote: true, live: b.live || !b.duration, cur: Math.min(b.duration || 0, b.position + el), dur: b.duration,
+             playing: b.state === 'playing', items: [], idx: -1, ms: null };
+  }
   const ms = mediaSession();
   const S = chrome.cast.media;
   const stream = (player.mediaInfo && player.mediaInfo.streamType) || (ms && ms.media && ms.media.streamType);
@@ -1983,6 +2030,7 @@ function paintSource(el, url, playing) {
 function paintSidePanels(p) {
   paintSource($('srcbadge'), current, !!(lastStatus && lastStatus.app));
   const bf = $('barfav');
+  const bpl = $('barpl'); if (bpl) { const ch = current && byUrl[current]; bpl.hidden = !ch || isLive(ch); }
   if (bf) { const ch = current && byUrl[current]; bf.hidden = !ch; if (ch) { bf.dataset.favKind = 'song'; bf.dataset.favKey = current; favPaintOne(bf); } }
   const fill = $('pfill');
   if (fill) fill.style.width = (p && p.has && !p.live && p.dur) ? `${Math.min(100, p.cur / p.dur * 100)}%` : (p && p.has && p.live ? '100%' : '0');
@@ -2051,6 +2099,7 @@ function paintNowPlaying(p) {
 
 function playerAction(act) {
   const p = playbackInfo(); if (!p || !p.has) return;
+  if (p.remote) { if (ctx) ctx.requestSession().then(() => setTimeout(() => playerAction(act), 1200)).catch(() => {}); return; }
   if (act === 'toggle') {
     if (player.isMediaLoaded) controller.playOrPause();
     else if (p.ms) (p.playing ? p.ms.pause(null, paintPlayer, () => {}) : p.ms.play(null, paintPlayer, () => {}));
@@ -2087,6 +2136,7 @@ setInterval(() => {
   if (ms && ms.getStatus) ms.getStatus(null, () => render(makeStatus()), () => render(makeStatus()));
   else render(makeStatus());
 }, 3000);
+$('barpl').onclick = e => { e.stopPropagation(); if (current && byUrl[current]) plMenu($('barpl'), () => byUrl[current]); };
 $('barfav').onclick = e => { e.stopPropagation(); if (current && byUrl[current]) toggleFavSong(byUrl[current]); };
 // queue panel show / hide (remembered in this Chrome)
 function setQueueOpen(open) {
@@ -2223,6 +2273,7 @@ function currentRoute() {
     case 'all': return '#/';
     case 'mine': return '#/mine';
     case 'favsongs': return '#/favorites/songs';
+    case 'playlists': return plView.type === 'one' ? `#/playlists/${encR(plView.id)}` : '#/playlists';
     case 'favalbums': return favView.type === 'album' ? `#/favorites/albums/${encR(favView.key)}` : '#/favorites/albums';
     case 'drive':
       if (driveQ) return `#/drive/search/${encR(driveQ)}`;
@@ -2290,10 +2341,202 @@ async function applyRoute(hash) {
       else Z.cur = { type: 'home' };
     }
     btn.click();                               // switches the tab and shows the view chosen above
+    if (key === 'playlists' && p[1]) { plView = { type: 'one', id: p[1] }; plRender(); }
     if (key === 'favalbums' && p[2]) { favView = { type: 'album', key: p[2] }; favRender(); }
   } finally {
     setTimeout(() => { routing = false; }, 0);
   }
+}
+
+// ---- playlists (saved in this Chrome) ----
+const PL_KEY = 'officeMusicPlaylists';
+let playlists = (() => { try { return JSON.parse(localStorage.getItem(PL_KEY) || '{}'); } catch (e) { return {}; } })();
+let plView = { type: 'list' };
+let plMenuEl = null;
+
+function plSave() {
+  try { localStorage.setItem(PL_KEY, JSON.stringify(playlists)); } catch (e) { toast('Could not save playlists'); }
+  if (tab === 'playlists') plRender();
+}
+const plList = () => Object.values(playlists).sort((a, b) => b.created - a.created);
+function plCreate(name) {
+  const id = 'p' + Date.now().toString(36);
+  playlists[id] = { id, name, songs: [], created: Date.now() };
+  plSave();
+  return playlists[id];
+}
+function plAdd(id, c) {
+  const p = playlists[id]; if (!p || !c) return;
+  if (isLive(c)) return toast("Live stations can't go in a playlist (they never end)");
+  if (p.songs.some(s => s.url === c.url)) return toast(`Already in "${p.name}"`);
+  p.songs.push(favSnap(c)); plSave(); toast(`Added to "${p.name}"`);
+}
+
+// the small "Add to playlist" menu
+function closePlMenu() { if (plMenuEl) { plMenuEl.remove(); plMenuEl = null; } }
+function plMenu(anchor, getSong) {
+  closePlMenu();
+  const m = document.createElement('div'); m.className = 'plmenu'; m.dir = 'ltr';
+  m.innerHTML = '<div class="plmh">Add to playlist</div>';
+  plList().forEach(p => {
+    const b = document.createElement('button'); b.type = 'button'; b.dir = 'auto';
+    b.textContent = `${p.name} (${p.songs.length})`;
+    b.onclick = e => { e.stopPropagation(); plAdd(p.id, getSong()); closePlMenu(); };
+    m.appendChild(b);
+  });
+  const nb = document.createElement('button'); nb.type = 'button'; nb.className = 'plnew'; nb.textContent = '+ New playlist…';
+  nb.onclick = e => {
+    e.stopPropagation(); closePlMenu();
+    const n = prompt('Name of the new playlist'); if (!n || !n.trim()) return;
+    plAdd(plCreate(n.trim()).id, getSong());
+  };
+  m.appendChild(nb);
+  document.body.appendChild(m);
+  const r = anchor.getBoundingClientRect(), h = m.offsetHeight, w = m.offsetWidth;
+  m.style.top = `${r.bottom + h + 8 > innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4}px`;
+  m.style.left = `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`;
+  plMenuEl = m;
+  setTimeout(() => document.addEventListener('click', closePlMenu, { once: true }), 0);
+}
+function plAddBtn(getSong, cls = '') {
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'plbtn ' + cls; b.title = 'Add to playlist';
+  b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h12M3 11h12M3 16h8M18 13v8M14 17h8"/></svg>';
+  b.onclick = e => { e.stopPropagation(); plMenu(b, getSong); };
+  return b;
+}
+
+// pages: all playlists · one playlist
+function plRender() {
+  const body = $('plbody'); if (!body) return;
+  body.innerHTML = '';
+  if (plView.type === 'one' && playlists[plView.id]) plOneView(body, playlists[plView.id]);
+  else { plView = { type: 'list' }; plListView(body); }
+  routeSync();
+  if (lastStatus) render(lastStatus);
+}
+
+function plNewButton() {
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'ozbackbtn'; b.textContent = '+ New playlist';
+  b.onclick = () => { const n = prompt('Name of the new playlist'); if (!n || !n.trim()) return; const p = plCreate(n.trim()); plView = { type: 'one', id: p.id }; plRender(); };
+  return b;
+}
+
+function plListView(body) {
+  const bar = document.createElement('div'); bar.className = 'dv-toolbar'; bar.appendChild(plNewButton());
+  body.appendChild(bar);
+  const list = plList();
+  if (!list.length) {
+    body.insertAdjacentHTML('beforeend', '<div class="dv-empty">No playlists yet. Click <b>+ New playlist</b>, or the <b>playlist button</b> next to any song.</div>');
+    return;
+  }
+  const grid = document.createElement('div'); grid.className = 'dv-grid';
+  list.forEach(p => {
+    const songs = p.songs.map(favRegister);
+    const card = document.createElement('div'); card.className = 'dv-card';
+    const cover = driveCover(p.name, songs);
+    if (songs.length) {
+      const play = document.createElement('button'); play.className = 'dv-cardplay'; play.title = 'Play playlist'; play.innerHTML = PLAY_ICON;
+      play.onclick = e => { e.stopPropagation(); playAlbum(songs, 0, card); };
+      cover.appendChild(play);
+    }
+    const t = document.createElement('div'); t.className = 'dv-ct'; t.dir = 'auto'; t.textContent = p.name;
+    const s = document.createElement('div'); s.className = 'dv-cs'; s.textContent = `${songs.length} song${songs.length === 1 ? '' : 's'}`;
+    card.append(cover, t, s);
+    card.onclick = () => { plView = { type: 'one', id: p.id }; plRender(); };
+    grid.appendChild(card);
+  });
+  body.appendChild(grid);
+}
+
+function plOneView(body, p) {
+  const songs = p.songs.map(favRegister);
+  const back = document.createElement('div'); back.className = 'dv-crumbs';
+  const link = Object.assign(document.createElement('a'), { href: '#', textContent: 'Playlists' });
+  link.onclick = e => { e.preventDefault(); plView = { type: 'list' }; plRender(); };
+  back.append(link, Object.assign(document.createElement('span'), { className: 'dv-sep', textContent: '›' }),
+              Object.assign(document.createElement('span'), { textContent: p.name, dir: 'auto' }));
+  body.appendChild(back);
+
+  const head = driveHeader('Playlist', p.name, `${songs.length} song${songs.length === 1 ? '' : 's'}`, driveCover(p.name, songs, 'big'), songs);
+  const actions = head.querySelector('.dv-actions');
+  if (!songs.length) actions.querySelectorAll('.driveall, .dv-shuffle').forEach(b => b.remove());
+  const ren = document.createElement('button'); ren.className = 'dv-shuffle'; ren.textContent = 'Rename';
+  ren.onclick = () => { const n = prompt('New name', p.name); if (n && n.trim()) { p.name = n.trim(); plSave(); } };
+  const del = document.createElement('button'); del.className = 'dv-shuffle danger'; del.textContent = 'Delete';
+  del.onclick = () => { if (confirm(`Delete the playlist "${p.name}"? (The songs themselves aren't deleted.)`)) { delete playlists[p.id]; plView = { type: 'list' }; plSave(); } };
+  actions.append(ren, del);
+  body.appendChild(head);
+
+  if (!songs.length) {
+    body.insertAdjacentHTML('beforeend', '<div class="dv-empty">This playlist is empty. Use the <b>playlist button</b> next to any song (Google Drive, אוצר הניגונים, Zing, favorites) to add it here.</div>');
+    return;
+  }
+  const list = driveTrackList('Artist', songs.map((c, i) => {
+    const row = driveTrack(c, i, r => playAlbum(songs, i, r), c.tagArtist || c.artist);
+    const ctl = document.createElement('span'); ctl.className = 'plctl';
+    const mk = (txt, title, fn, off) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = txt; b.title = title; b.disabled = !!off;
+      b.onclick = e => { e.stopPropagation(); fn(); }; ctl.appendChild(b); };
+    mk('↑', 'Move up', () => { [p.songs[i - 1], p.songs[i]] = [p.songs[i], p.songs[i - 1]]; plSave(); }, i === 0);
+    mk('↓', 'Move down', () => { [p.songs[i + 1], p.songs[i]] = [p.songs[i], p.songs[i + 1]]; plSave(); }, i === songs.length - 1);
+    mk('✕', 'Remove from playlist', () => { p.songs.splice(i, 1); plSave(); toast('Removed from playlist'); });
+    row.appendChild(ctl);
+    return row;
+  }));
+  list.classList.add('pl-tracks');
+  list.querySelector('.dv-th').appendChild(document.createElement('span'));
+  body.appendChild(list);
+}
+
+// ---- live "now playing" board (on the relay): every office page sees what's playing, instantly ----
+// A page connected to the speaker reports changes; pages that aren't connected show what the board says.
+const BOARD_WS = 'wss://oitzer-relay.mendy-041.workers.dev/now/ws';
+let boardNow = null, boardWs = null, boardRetry = 1000, boardSig = '', boardSentAt = 0, boardWasPlaying = false;
+
+function boardConnect() {
+  try { boardWs = new WebSocket(BOARD_WS); } catch (e) { setTimeout(boardConnect, boardRetry); return; }
+  boardWs.onopen = () => { boardRetry = 1000; boardSig = ''; };
+  boardWs.onmessage = e => {
+    let d; try { d = JSON.parse(e.data); } catch (x) { return; }
+    if (d.type !== 'now') return;
+    boardNow = d.now;
+    if (!(player && player.isConnected)) render(makeStatus()); else paintPlayer();
+  };
+  boardWs.onclose = () => { boardWs = null; setTimeout(boardConnect, boardRetry); boardRetry = Math.min(boardRetry * 2, 30000); };
+}
+setInterval(() => { if (boardWs && boardWs.readyState === 1) boardWs.send('{"type":"ping"}'); }, 25000);
+
+// what the board says is playing (when this page isn't connected to the speaker)
+function boardStatus() {
+  const b = boardNow;
+  if (!b || b.state === 'stopped' || !b.url || Date.now() - b.at > 12 * 3600e3) return null;
+  if (!byUrl[b.url]) {
+    const u = b.url;
+    byUrl[u] = { url: u, name: b.title || 'Unknown song', artist: b.artist || '', image: b.image || null,
+      custom: /\/zing\//.test(u) ? 'zing' : /\.workers\.dev\/d\//.test(u) ? 'drive' : /\.workers\.dev\/r\//.test(u) ? 'oitzer' : undefined,
+      file: /\.workers\.dev\/(d|r)\//.test(u) };
+  }
+  return { app: 'playing', url: b.url, by: b.by || null, volume: 0, connected: false, remote: true };
+}
+
+// report this page's view of the speaker (only pages connected to it know the truth)
+function boardPublish(s) {
+  if (!player || !player.isConnected || !boardWs || boardWs.readyState !== 1) return;
+  const p = playbackInfo();
+  const state = !s.app ? 'stopped' : (p && p.has && !p.playing ? 'paused' : 'playing');
+  if (state === 'stopped' && !boardWasPlaying) return;          // just joined and knows nothing yet: don't wipe the board
+  const ch = s.url ? byUrl[s.url] : null;
+  const same = boardNow && boardNow.url === s.url;
+  const now = {
+    state, url: s.url || '',
+    title: (ch && ch.name) || (same ? boardNow.title : ''), artist: (ch && ch.artist) || (same ? boardNow.artist : ''),
+    image: (ch && ch.image && /^https:/.test(ch.image) ? ch.image : '') || (same ? boardNow.image : ''),
+    source: s.url ? (sourceOf(s.url) || SOURCES.other)[0] : '', by: s.by || (same ? boardNow.by : '') || '',
+    position: p && p.has ? p.cur : 0, duration: p && p.has && !p.live ? p.dur : 0, live: !!(p && p.live),
+  };
+  const sig = [now.state, now.url, now.title, now.by].join('|');
+  if (sig === boardSig && Date.now() - boardSentAt < 20000) return;   // unchanged: refresh the position every 20 s
+  boardSig = sig; boardSentAt = Date.now(); boardWasPlaying = state !== 'stopped';
+  boardWs.send(JSON.stringify({ type: 'set', now }));
 }
 
 // ---- my own streams (saved in this Chrome only) ----
@@ -2386,7 +2629,7 @@ $('down').onclick = () => { const v = Math.max(0, +$('vol').value - 5); $('vol')
 $('up').onclick = () => { const v = Math.min(100, +$('vol').value + 5); $('vol').value = v; sendVolume(v); };
 $('stop').onclick = () => {
   const s = liveSession();
-  if (!s) return;
+  if (!s) { if (lastStatus && lastStatus.remote && ctx) ctx.requestSession().then(() => setTimeout(() => $('stop').click(), 1200)).catch(() => {}); return; }
   stoppedText = s.getApplicationStatus ? s.getApplicationStatus() : null;
   justPlayed = null;
   const ms = currentMedia(s);
@@ -2416,6 +2659,7 @@ $('who').addEventListener('change', myName);
       if (key === 'oitzer') { if (!ozCurrent) ozShow({ type: 'home' }, false); else ozRender(); }
       if (key === 'drive') driveRender();
       if (key === 'favsongs' || key === 'favalbums') { favView = { type: 'list' }; favRender(); }
+      if (key === 'playlists') { plView = { type: 'list' }; plRender(); }
       if (key === 'zing') zOpen();
       routeSync();
     };
@@ -2424,9 +2668,13 @@ $('who').addEventListener('change', myName);
   addTab('all', 'אלעס');
   addTab('favsongs', 'Favorite songs');
   addTab('favalbums', 'Favorite albums');
+  addTab('playlists', 'Playlists');
   const fv = document.createElement('section'); fv.id = 'favsec'; fv.dataset.group = 'fav'; fv.hidden = true; fv.dir = 'ltr';
   fv.innerHTML = '<h2 id="favtitle">Favorites</h2><div id="favbody"></div>';
   root.appendChild(fv);
+  const plsec = document.createElement('section'); plsec.id = 'plsec'; plsec.dataset.group = 'playlists'; plsec.hidden = true; plsec.dir = 'ltr';
+  plsec.innerHTML = '<h2>Playlists</h2><div id="plbody"></div>';
+  root.appendChild(plsec);
   addTab('mine', 'My streams');
   addTab('oitzer', 'אוצר הניגונים');
   addTab('drive', 'Google Drive');
@@ -2530,13 +2778,14 @@ $('who').addEventListener('change', myName);
     const tb = $('tabs'), head = txt => Object.assign(document.createElement('div'), { className: 'sidehead', textContent: txt });
     const sources = ['mine', 'oitzer', 'drive', 'zing'];
     const firstSource = [...tb.children].find(b => sources.includes(b.dataset.key));
-    const firstGroup = [...tb.children].find(b => b.dataset.key && b.dataset.key !== 'all' && !sources.includes(b.dataset.key) && !b.dataset.key.startsWith('fav'));
+    const firstGroup = [...tb.children].find(b => b.dataset.key && b.dataset.key !== 'all' && !sources.includes(b.dataset.key) && !b.dataset.key.startsWith('fav') && b.dataset.key !== 'playlists');
     if (firstSource) tb.insertBefore(head('Sources'), firstSource);
     const firstFav = tb.querySelector('[data-key="favsongs"]'); if (firstFav) tb.insertBefore(head('Library'), firstFav);
     if (firstGroup) tb.insertBefore(head('Yiddish24'), firstGroup);
     tb.querySelector('[data-key="all"]').textContent = 'Home';
   })();
   applyRoute(location.hash);
+  boardConnect();
   window.addEventListener('popstate', () => applyRoute(location.hash));
 })();
 </script>

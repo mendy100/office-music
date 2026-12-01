@@ -23,11 +23,11 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
+    if (url.pathname === "/now" || url.pathname === "/now/ws") return nowBoard(request, env);   // GET, POST and the live WebSocket
     if (request.method === "OPTIONS") return new Response(null, { headers: cors() });
     if (url.pathname.startsWith("/zing/")) return zingRoute(request, url, env);
     if (request.method !== "GET" && request.method !== "HEAD") return new Response("method not allowed", { status: 405 });
-    if (url.pathname === "/" || url.pathname === "/health") return new Response("ok", { headers: cors() });
-    if (url.pathname === "/now" || url.pathname === "/now/ws") return nowBoard(request, env);
+    if (url.pathname === "/" || url.pathname === "/health") return new Response("ok", { headers: cors() });
 
     if (url.pathname.startsWith("/r/")) {
       const file = url.pathname.slice(3);                // keeps the original %-encoding
