@@ -606,6 +606,10 @@
   .pbtn { background: var(--blue); color: var(--ink); border: 2px solid var(--line); box-shadow: var(--shadow-s); border-radius: 10px; }
   .tbtn { color: var(--ink); }
   .tbtn.rpt.on { color: var(--blue); }
+  .tbtn.rpt { position: relative; }
+  .tbtn.rpt .one { display: none; position: absolute; top: 1px; right: 0; min-width: 13px; height: 13px; border-radius: 7px;
+                   background: var(--blue); color: #fff; font: 800 9px/13px system-ui, sans-serif; text-align: center; }
+  .tbtn.rpt.single .one { display: block; }
   .prog .seek { accent-color: var(--blue); }
   .stopbtn { border: 2px solid var(--line); box-shadow: var(--shadow-s); border-radius: 10px; }
   .vbtn { background: #fff; border: 2px solid var(--line); color: var(--ink); }
@@ -671,7 +675,7 @@
         <button class="btn tbtn" data-act="prev" title="Previous" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z" fill="currentColor"/></svg></button>
         <button class="btn pbtn" data-act="toggle" title="Play / pause" aria-label="Play / pause"><svg class="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg><svg class="i-pause" viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg></button>
         <button class="btn tbtn" data-act="next" title="Next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z" fill="currentColor"/></svg></button>
-        <button class="btn tbtn rpt" data-act="repeat" title="Repeat the album" aria-label="Repeat"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2z" fill="currentColor"/></svg></button>
+        <button class="btn tbtn rpt" data-act="repeat" title="Repeat" aria-label="Repeat"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2z" fill="currentColor"/></svg><span class="one">1</span></button>
       </div>
       <div class="prog">
         <span class="tm" data-p="cur">0:00</span>
@@ -709,7 +713,7 @@
         <button class="btn tbtn" data-act="prev" title="Previous" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z" fill="currentColor"/></svg></button>
         <button class="btn pbtn" data-act="toggle" title="Play / pause" aria-label="Play / pause"><svg class="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg><svg class="i-pause" viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg></button>
         <button class="btn tbtn" data-act="next" title="Next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z" fill="currentColor"/></svg></button>
-        <button class="btn tbtn rpt" data-act="repeat" title="Repeat the album" aria-label="Repeat"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2z" fill="currentColor"/></svg></button>
+        <button class="btn tbtn rpt" data-act="repeat" title="Repeat" aria-label="Repeat"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2z" fill="currentColor"/></svg><span class="one">1</span></button>
       </div>
       <div class="prog">
         <span class="tm" data-p="cur">0:00</span>
@@ -2090,8 +2094,12 @@ function paintSidePanels(p) {
   const fill = $('pfill');
   if (fill) fill.style.width = (p && p.has && !p.live && p.dur) ? `${Math.min(100, p.cur / p.dur * 100)}%` : (p && p.has && p.live ? '100%' : '0');
   document.querySelectorAll('[data-act="repeat"]').forEach(b => {
-    b.disabled = !(p && p.items.length > 1);
-    b.classList.toggle('on', !!(p && p.ms && p.ms.repeatMode === chrome.cast.media.RepeatMode.ALL));
+    const R = chrome.cast.media.RepeatMode, mode = p && p.ms && p.ms.repeatMode;
+    b.disabled = !(p && p.has && !p.live && p.ms);
+    b.classList.toggle('on', mode === R.ALL || mode === R.SINGLE || mode === R.ALL_AND_SHUFFLE);
+    b.classList.toggle('single', mode === R.SINGLE);
+    b.title = mode === R.SINGLE ? 'Repeating this song (click to turn off)'
+            : mode === R.ALL ? 'Repeating the whole list (click to repeat just this song)' : 'Repeat';
   });
   const now = $('qnow'); if (!now) return;
   const has = p && p.has;
@@ -2158,8 +2166,11 @@ function playerAction(act) {
     if (player.isMediaLoaded) controller.playOrPause();
     else if (p.ms) (p.playing ? p.ms.pause(null, paintPlayer, () => {}) : p.ms.play(null, paintPlayer, () => {}));
   } else if (act === 'repeat' && p.ms) {
-    const R = chrome.cast.media.RepeatMode, on = p.ms.repeatMode === R.ALL;
-    p.ms.queueSetRepeatMode(on ? R.OFF : R.ALL, () => { paintPlayer(); toast(on ? 'Repeat off' : 'Repeating this album'); }, () => toast('Could not change repeat'));
+    // click to go round: off -> the whole list (albums / playlists) -> just this song -> off
+    const R = chrome.cast.media.RepeatMode, mode = p.ms.repeatMode, list = p.items.length > 1;
+    const to = (mode === R.ALL || mode === R.ALL_AND_SHUFFLE) ? R.SINGLE : mode === R.SINGLE ? R.OFF : list ? R.ALL : R.SINGLE;
+    const said = { [R.OFF]: 'Repeat off', [R.ALL]: 'Repeating the whole list', [R.SINGLE]: 'Repeating this song' }[to];
+    p.ms.queueSetRepeatMode(to, () => { paintPlayer(); toast(said); }, () => toast('Could not change repeat'));
   } else if (act === 'next' && p.ms) p.ms.queueNext(() => setTimeout(paintPlayer, 300), () => toast('No next song'));
   else if (act === 'prev' && p.ms) p.ms.queuePrev(() => setTimeout(paintPlayer, 300), () => toast('No previous song'));
 }
