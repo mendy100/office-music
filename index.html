@@ -153,6 +153,24 @@
   .np-vol { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--player-muted); }
   .np-vol input { flex: 1; accent-color: var(--blue); }
   .np-qh { margin: 18px 0 6px; font-weight: 700; }
+  .np-tabs { display: flex; gap: 6px; margin: 18px 0 8px; }
+  .np-tabs button { border: 0; background: none; color: var(--player-muted); font: inherit; font-weight: 700; font-size: 14px;
+                    padding: 6px 12px; border-radius: 999px; cursor: pointer; }
+  .np-tabs button.on { background: var(--blue); color: #fff; }
+  .np-tabs button:not(.on):hover { color: var(--player-ink); }
+  .np-ly { max-height: 300px; overflow: auto; padding: 6px 4px 40px; font-size: 17px; line-height: 1.55; scroll-behavior: smooth; position: relative; }
+  .np-ly .ln { padding: 3px 8px; border-radius: 6px; color: var(--player-muted); transition: color .2s; white-space: pre-wrap; }
+  .np-ly.synced .ln { cursor: pointer; }
+  .np-ly.synced .ln:hover { background: rgba(127,127,127,.12); }
+  .np-ly.synced .ln.done { opacity: .75; }
+  .np-ly.synced .ln.cur { color: var(--player-ink); font-weight: 800; }
+  .np-ly.plain .ln { color: var(--player-ink); }
+  .np-ly .ln.part { font-size: 13px; font-weight: 700; margin-top: 10px; opacity: .8; }
+  .np-ly .gap { height: 12px; }
+  .np-ly .lynote { font-size: 12px; color: var(--player-muted); margin-top: 14px; padding: 0 8px; }
+  .np-box.lymode .np-ly { max-height: 52vh; }
+  .np-q[hidden], .np-ly[hidden] { display: none; }
+  .lybtn.on { color: var(--blue); }
   .np-q { display: grid; gap: 2px; max-height: 260px; overflow: auto; }
   .np-qi { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px; cursor: pointer; font-size: 14px; }
   .np-qi:hover { background: rgba(255,255,255,.07); }
@@ -643,6 +661,7 @@
         <div class="s" id="artist"></div>
         <div class="s c"><span class="dot" id="dot"></span><span class="srcbadge" id="srcbadge" hidden></span><span id="sub">Office speaker</span></div>
       </div>
+      <button class="plbtn barpl lybtn" id="barly" type="button" title="Lyrics" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M4 11h10M4 16h6M17 4v11.5"/><circle cx="15" cy="16" r="2.5"/></svg></button>
       <button class="plbtn barpl" id="barpl" type="button" title="Add this song to a playlist" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h12M3 11h12M3 16h8M18 13v8M14 17h8"/></svg></button>
       <button class="favbtn barfav" id="barfav" type="button" title="Favorite this song" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.4-4.5-9.4-9C1.2 8.1 3.3 4.5 7 4.5c2.1 0 3.6 1.1 5 2.8 1.4-1.7 2.9-2.8 5-2.8 3.7 0 5.8 3.6 4.4 7-2 4.5-9.4 9-9.4 9z"/></svg></button>
     </div>
@@ -699,8 +718,9 @@
       </div>
         </div>
         <div class="np-vol"><span>Volume</span><input type="range" id="npvol" min="0" max="100" step="1" aria-label="Volume"><span id="npvoln">–</span></div>
-        <div class="np-qh" id="npqh">Up next</div>
+        <div class="np-tabs"><button type="button" id="nptq" class="on">Up next</button><button type="button" id="nptl">Lyrics</button></div>
         <div class="np-q" id="npq"></div>
+        <div class="np-ly" id="nply" hidden dir="auto"></div>
       </div>
     </div>
   </div>
@@ -1064,7 +1084,7 @@ function ozLoad() {
     ozSongs = (d.songs || []).filter(s => s.hasRecordings).map(s => ({
       id: s.id, name: s.name || '', chatzer: s.chatzer || '', mechaber: s.mechaber || '',
       chatzeros: splitList(s.chatzer), collections: splitList(s.collections),
-      count: s.recordingCount || 0, best: s.bestRecordingRowId || null,
+      count: s.recordingCount || 0, best: s.bestRecordingRowId || null, words: s.verter || '',
       key: ozNorm([s.name, s.chatzer, s.mechaber, s.gezungen, s.collections].join(' ')),
     }));
     $('ozinfo').textContent = `${ozSongs.length.toLocaleString()} ניגונים`;
@@ -1174,7 +1194,7 @@ async function ozRecordings(s) {
     const who = [r.personalities, r.album].filter(Boolean).join(' · ');
     const c = { url: viaRelay(r.url), name: s.name, artist: who || (r.name || '').replace(/\.mp3$/i, ''),
                 custom: 'oitzer', image: null, rowId: r.rowId, rating: r.rating || 0, dur: r.dur || 0,
-                credits: r.producerName || r.credits || '' };
+                credits: r.producerName || r.credits || '', words: s.words || '' };
     byUrl[c.url] = c;
     return c;
   });
@@ -1687,6 +1707,54 @@ async function driveAddFolder() {
   }
 }
 
+// One song as a Cast queue item.
+function castQueueItem(c, by) {
+  const mi = new chrome.cast.media.MediaInfo(c.url, 'audio/mpeg');
+  mi.streamType = chrome.cast.media.StreamType.BUFFERED;
+  const md = new chrome.cast.media.MusicTrackMediaMetadata();
+  md.title = c.name; md.artist = c.artist;
+  if (c.image && /^https?:/.test(c.image) && c.image.length < 600) md.images = [new chrome.cast.Image(c.image)];
+  mi.metadata = md;
+  mi.customData = { by };
+  const it = new chrome.cast.media.QueueItem(mi);
+  it.autoplay = true;
+  it.preloadTime = 30;   // the speaker starts fetching the next song 30 s before this one ends (no gap between songs)
+  return it;
+}
+
+// Split a song list into pieces that each fit in one Cast message (the limit is 64 KB; stay well under it).
+const CAST_BUDGET = 28000;
+const castSize = c => 420 + (c.url || '').length + (c.name || '').length * 3 + (c.artist || '').length * 3 + (c.image || '').length;
+function castChunks(list) {
+  const out = []; let cur = [], size = 0;
+  for (const c of list) {
+    const n = castSize(c);
+    if (cur.length && (size + n > CAST_BUDGET || cur.length >= 100)) { out.push(cur); cur = []; size = 0; }
+    cur.push(c); size += n;
+  }
+  if (cur.length) out.push(cur);
+  return out;
+}
+function queueParts(songs, start) {
+  // the picked song, up to 5 before it (for "previous") and as many after it as fit
+  let from = Math.max(0, start - 5), size = 0, to = from;
+  while (to < songs.length && (to <= start || (size + castSize(songs[to]) <= CAST_BUDGET && to - from < 100))) { size += castSize(songs[to]); to++; }
+  return { first: songs.slice(from, to), startAt: start - from, before: songs.slice(0, from), after: songs.slice(to) };
+}
+// Add the rest of a long list to the speaker's queue, a piece at a time.
+async function queueRest(ms, parts, by) {
+  if (!ms || (!parts.after.length && !parts.before.length)) return;
+  const insert = (list, beforeId) => new Promise(ok => {
+    const req = new chrome.cast.media.QueueInsertItemsRequest(list.map(c => castQueueItem(c, by)));
+    if (beforeId != null) req.insertBefore = beforeId;
+    ms.queueInsertItems(req, () => ok(true), () => ok(false));
+  });
+  for (const chunk of castChunks(parts.after)) if (!(await insert(chunk))) return;
+  const firstId = ms.items && ms.items[0] && ms.items[0].itemId;
+  if (firstId != null) for (const chunk of castChunks(parts.before)) if (!(await insert(chunk, firstId))) return;
+  setTimeout(paintPlayer, 300);
+}
+
 // Play a list of songs in order on the speaker (a Cast queue), starting at `start`.
 async function playAlbum(songs, start, el) {
   if (!ctx) return toast('Cast is not ready yet, try again');
@@ -1694,21 +1762,12 @@ async function playAlbum(songs, start, el) {
   try {
     const session = await ensureSession();
     const by = myName();
-    const items = songs.map(c => {
-      const mi = new chrome.cast.media.MediaInfo(c.url, 'audio/mpeg');
-      mi.streamType = chrome.cast.media.StreamType.BUFFERED;
-      const md = new chrome.cast.media.MusicTrackMediaMetadata();
-      md.title = c.name; md.artist = c.artist;
-      if (c.image && /^https?:/.test(c.image)) md.images = [new chrome.cast.Image(c.image)];
-      mi.metadata = md;
-      mi.customData = { by };
-      const it = new chrome.cast.media.QueueItem(mi);
-      it.autoplay = true;
-      it.preloadTime = 30;   // the speaker starts fetching the next song 30 s before this one ends (no gap between songs)
-      return it;
-    });
+    // Cast refuses any message over 64 KB, so a long list goes in pieces: first the songs around the one picked,
+    // then the rest is added in the background (see queueRest).
+    const parts = queueParts(songs, start);
+    const items = parts.first.map(c => castQueueItem(c, by));
     const req = new chrome.cast.media.QueueLoadRequest(items);
-    req.startIndex = start;
+    req.startIndex = parts.startAt;
     req.repeatMode = chrome.cast.media.RepeatMode.OFF;
     // keep hold of the album we started: Cast's own "now playing" tracker doesn't notice a queue until the page reloads
     queueMedia = await new Promise((ok, fail) => session.getSessionObj().queueLoad(req, ok, fail));
@@ -1717,6 +1776,7 @@ async function playAlbum(songs, start, el) {
     justPlayed = { url: songs[start].url, by, at: Date.now() };
     hookSession();
     toast('Playing: ' + songs[start].name);
+    queueRest(queueMedia, parts, by);
   } catch (e) {
     if (e !== 'cancel' && !(e && e.code === 'cancel')) toast('Could not play: ' + (e && (e.description || e.code) || e));
   }
@@ -1865,17 +1925,7 @@ async function zKeepGoing(artistId, skipIds) {
     const ms = mediaSession();
     if (!extra.length || !ms) return;
     const by = myName();
-    const items = extra.map(c => {
-      const mi = new chrome.cast.media.MediaInfo(c.url, 'audio/mpeg');
-      mi.streamType = chrome.cast.media.StreamType.BUFFERED;
-      const md = new chrome.cast.media.MusicTrackMediaMetadata();
-      md.title = c.name; md.artist = c.artist;
-      if (c.image && /^https?:/.test(c.image)) md.images = [new chrome.cast.Image(c.image)];
-      mi.metadata = md; mi.customData = { by };
-      const it = new chrome.cast.media.QueueItem(mi);
-      it.autoplay = true; it.preloadTime = 30;
-      return it;
-    });
+    const items = extra.map(c => castQueueItem(c, by));
     ms.queueInsertItems(new chrome.cast.media.QueueInsertItemsRequest(items),
       () => { toast(`Then: ${extra.length} more songs by ${extra[0].artist || 'this artist'}`); setTimeout(paintPlayer, 300); }, () => {});
   } catch (e) { /* not important enough to bother anyone */ }
@@ -2006,6 +2056,7 @@ function paintPlayer() {
   });
   paintSidePanels(p);
   if (!$('np').hidden) paintNowPlaying(p);
+  paintLyrics(p);
 }
 
 // where the song on the speaker comes from (label + color)
@@ -2087,7 +2138,6 @@ function paintNowPlaying(p) {
   const key = items.map(i => i.itemId).join(',') + '|' + (p && p.idx);
   if (q.dataset.key === key) return;                       // only rebuild the list when it changes
   q.dataset.key = key; q.innerHTML = '';
-  $('npqh').hidden = items.length < 2;
   if (items.length < 2) { q.innerHTML = '<div class="np-empty">Play an album from the Google Drive tab to see what\'s up next.</div>'; return; }
   items.forEach((it, i) => {
     const md = (it.media && it.media.metadata) || {};
@@ -2126,7 +2176,121 @@ document.querySelectorAll('[data-p="seek"]').forEach(r => {
     r.closest('.prog').querySelector('[data-p="cur"]').textContent = fmtTime(+r.value); });
   r.addEventListener('change', () => seekTo(+r.value));
 });
-$('opennp').onclick = () => { $('np').hidden = false; $('npq').dataset.key = ''; paintPlayer(); };
+
+// ---- lyrics: from Zing (often timed to the music), lyrics saved in Drive MP3s, the words of a niggun
+// (אוצר הניגונים), or lrclib.net through the relay. Timed lyrics light up line by line; click a line to jump there.
+var lyCache = new Map();   // var: paintPlayer may run before this line on load
+var lyUrl = null, lyData = null, lyLines = [], lyCur = -2, lyTab = 'queue';
+
+function lyFetch(url) {
+  if (lyCache.has(url)) return lyCache.get(url);
+  const ch = byUrl[url] || {};
+  const get = u => fetch(u).then(r => r.json()).then(j => j && !j.none && !j.error && (j.text || j.synced) ? j : null).catch(() => null);
+  const lrclib = () => {
+    const title = (ch.name || $('title').textContent || '').replace(/\.(mp3|m4a|wav|flac|ogg)$/i, '').replace(/^\d{1,3}[\s._-]+/, '').trim();
+    const artist = (ch.tagArtist || (ch.custom === 'drive' ? '' : ch.artist) || '').trim();
+    const p = playbackInfo();
+    return title ? get(`${RELAY_BASE}/lyrics?` + new URLSearchParams({ title, artist, duration: p && p.dur && !p.live ? Math.round(p.dur) : '' }))
+                 : Promise.resolve(null);
+  };
+  let pr;
+  const z = /\/zing\/p\/(\d+)/.exec(url), d = /\.workers\.dev\/d\/([\w-]+)/.exec(url);
+  if (z) pr = get(`${ZING_RELAY}lyrics/${z[1]}`);
+  else if (d) pr = get(`${RELAY_BASE}/dlyrics/${d[1]}`).then(x => x || lrclib());
+  else if (ch.custom === 'oitzer' || /\.workers\.dev\/r\//.test(url)) pr = Promise.resolve(ch.words ? { text: ch.words, synced: '', source: 'oitzer' } : null);
+  else if (byUrl[url] && isLive(ch)) pr = Promise.resolve({ live: true });
+  else pr = lrclib();
+  lyCache.set(url, pr);
+  pr.then(x => { if (!x) setTimeout(() => { if (lyCache.get(url) === pr) lyCache.delete(url); }, 10 * 60e3); });   // try again later
+  return pr;
+}
+
+// "[01:02.50] words" -> [{ t: 62.5, s: 'words' }]
+function lyParse(lrc) {
+  const out = [];
+  for (const raw of (lrc || '').split('\n')) {
+    const times = [...raw.matchAll(/\[(\d+):(\d+(?:[.:]\d+)?)\]/g)];
+    if (!times.length) continue;
+    const s = raw.replace(/\[\d+:\d+(?:[.:]\d+)?\]/g, '').trim();
+    for (const m of times) out.push({ t: +m[1] * 60 + parseFloat(m[2].replace(':', '.')), s });
+  }
+  return out.sort((a, b) => a.t - b.t);
+}
+
+function lyRender() {
+  const box = $('nply'); if (!box) return;
+  box.innerHTML = ''; box.className = 'np-ly'; lyLines = []; lyCur = -2;
+  if (!lyUrl) { box.innerHTML = '<div class="np-empty">Nothing playing.</div>'; return; }
+  if (lyData === undefined) { box.innerHTML = loaderHTML('Looking for the lyrics…', 4); return; }
+  if (!lyData || lyData.live) {
+    box.innerHTML = `<div class="np-empty">${lyData && lyData.live ? 'No lyrics for live radio.' : 'No lyrics found for this song.'}</div>`;
+    return;
+  }
+  const d = lyData;
+  box.dir = d.rtl || /[\u0590-\u05ff]/.test(d.text || d.synced) ? 'rtl' : 'ltr';
+  const addLine = s => {
+    const ln = document.createElement('div');
+    if (!s) { ln.className = 'gap'; box.appendChild(ln); return ln; }
+    ln.className = 'ln' + (/^\[[^\]]+\]$/.test(s) ? ' part' : '');      // "[Chorus]" style headings
+    ln.textContent = s.replace(/^\[([^\]]+)\]$/, '$1');
+    box.appendChild(ln); return ln;
+  };
+  const synced = lyParse(d.synced);
+  if (synced.length > 2) {
+    box.classList.add('synced');
+    lyLines = synced.map(x => {
+      const el = addLine(x.s);
+      if (x.s) el.onclick = () => seekTo(Math.max(0, x.t - 0.2));
+      return { t: x.t, el };
+    });
+  } else {
+    box.classList.add('plain');
+    (d.text || '').split('\n').forEach(s => addLine(s.trim()));
+  }
+  const src = { zing: 'Lyrics from Zing', tags: 'Lyrics saved in the MP3 file', oitzer: 'The words of this niggun (from אוצר הניגונים)',
+                lrclib: 'Lyrics from lrclib.net' + (d.found ? ' (' + d.found + ')' : '') }[d.source] || '';
+  const n = document.createElement('div'); n.className = 'lynote';
+  n.textContent = src + (d.generated ? ' · made automatically, may have mistakes' : '') + (synced.length > 2 ? ' · click a line to jump there' : '');
+  box.appendChild(n);
+}
+
+function paintLyrics(p) {
+  if (!lyCache) return;
+  const url = (p && p.has && current) || null;
+  const bl = $('barly');
+  if (bl) {
+    const ch = url && byUrl[url];
+    bl.hidden = !url || !!(ch && isLive(ch));
+    bl.classList.toggle('on', !$('np').hidden && lyTab === 'lyrics');
+  }
+  if (url !== lyUrl) {
+    lyUrl = url; lyData = url ? undefined : null;
+    if (url) lyFetch(url).then(x => { if (lyUrl === url) { lyData = x; if (!$('np').hidden && lyTab === 'lyrics') lyRender(); } });
+    if (!$('np').hidden && lyTab === 'lyrics') lyRender();
+  }
+  if ($('np').hidden || lyTab !== 'lyrics' || !lyLines.length || !p) return;
+  // the line being sung (a moment early, so the words show as they start)
+  const now = p.cur + 0.3;
+  let i = -1;
+  for (let k = 0; k < lyLines.length; k++) { if (lyLines[k].t <= now) i = k; else break; }
+  if (i === lyCur) return;
+  lyCur = i;
+  lyLines.forEach((l, k) => { l.el.classList.toggle('cur', k === i); l.el.classList.toggle('done', k < i); });
+  const el = i >= 0 ? lyLines[i].el : null, box = $('nply');
+  if (el && !box.matches(':hover')) box.scrollTop = el.offsetTop - box.clientHeight / 2 + el.offsetHeight / 2;
+}
+
+function setNpTab(tab) {
+  lyTab = tab;
+  $('nptq').classList.toggle('on', tab === 'queue'); $('nptl').classList.toggle('on', tab === 'lyrics');
+  $('npq').hidden = tab !== 'queue'; $('nply').hidden = tab !== 'lyrics';
+  document.querySelector('.np-box').classList.toggle('lymode', tab === 'lyrics');
+  if (tab === 'lyrics') { lyRender(); paintLyrics(playbackInfo()); }
+}
+$('nptq').onclick = () => setNpTab('queue');
+$('nptl').onclick = () => setNpTab('lyrics');
+$('barly').onclick = e => { e.stopPropagation(); $('np').hidden = false; $('npq').dataset.key = ''; paintPlayer(); setNpTab('lyrics'); };
+$('opennp').onclick = () => { $('np').hidden = false; $('npq').dataset.key = ''; paintPlayer(); if (lyTab === 'lyrics') setNpTab('lyrics'); };
 $('npclose').onclick = () => { $('np').hidden = true; };
 $('np').addEventListener('click', e => { if (e.target === $('np')) $('np').hidden = true; });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') $('np').hidden = true; });

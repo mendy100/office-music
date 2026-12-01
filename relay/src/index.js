@@ -27,7 +27,8 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { headers: cors() });
     if (url.pathname.startsWith("/zing/")) return zingRoute(request, url, env);
     if (request.method !== "GET" && request.method !== "HEAD") return new Response("method not allowed", { status: 405 });
-    if (url.pathname === "/" || url.pathname === "/health") return new Response("ok", { headers: cors() });
+    if (url.pathname === "/" || url.pathname === "/health") return new Response("ok", { headers: cors() });
+
 
     if (url.pathname.startsWith("/r/")) {
       const file = url.pathname.slice(3);                // keeps the original %-encoding
@@ -46,6 +47,15 @@ export default {
       const id = url.pathname.slice(6);
       if (!DRIVE_ID.test(id)) return new Response("bad file id", { status: 400 });
       try { return await dart(id); } catch (e) { return new Response("could not read the file", { status: 502, headers: cors() }); }
+    }
+
+    if (url.pathname.startsWith("/dlyrics/")) {
+      const id = url.pathname.slice(9);
+      if (!DRIVE_ID.test(id)) return new Response("bad file id", { status: 400 });
+      try { return lyricsJson(await dlyrics(id)); } catch (e) { return lyricsJson(null); }
+    }
+    if (url.pathname === "/lyrics") {
+      try { return lyricsJson(await lrclib(url)); } catch (e) { return lyricsJson(null); }
     }
 
     if (url.pathname.startsWith("/df/")) {
@@ -236,6 +246,98 @@ async function dart(id) {
   return new Response(art.data, { headers: h });
 }
 
+// ---- Lyrics ----
+//   /dlyrics/<id>                      -> lyrics saved inside a Drive MP3 (USLT, or timed SYLT)
+//   /lyrics?title=&artist=&duration=   -> lrclib.net (free lyrics site; the office PCs can't reach it directly)
+// Every lyrics answer has the same shape: { text, synced, rtl, source } (synced is LRC: "[mm:ss.xx] line"), or { none: true }.
+const lrcTime = s => { const m = Math.floor(s / 60), r = s - m * 60; return `[${String(m).padStart(2, "0")}:${r.toFixed(2).padStart(5, "0")}]`; };
+const hasHebrew = s => /[֐-׿]/.test(s || "");
+function lyricsJson(x) {
+  const h = cors(); h.set("Content-Type", "application/json; charset=utf-8");
+  h.set("Cache-Control", x ? "public, max-age=86400" : "public, max-age=3600");
+  return new Response(JSON.stringify(x || { none: true }), { headers: h });
+}
+
+// text after the encoding byte, a 3-letter language and a description (ending in a zero byte, or two for UTF-16)
+function skipDesc(b, o, enc) {
+  if (enc === 1 || enc === 2) { while (o + 1 < b.length && !(b[o] === 0 && b[o + 1] === 0)) o += 2; return o + 2; }
+  while (o < b.length && b[o] !== 0) o++; return o + 1;
+}
+function decText(enc, d) {
+  if (enc === 1) {
+    if (d[0] === 0xfe && d[1] === 0xff) return new TextDecoder("utf-16be").decode(d.subarray(2));
+    if (d[0] === 0xff && d[1] === 0xfe) return new TextDecoder("utf-16le").decode(d.subarray(2));
+    return new TextDecoder("utf-16le").decode(d);
+  }
+  if (enc === 2) return new TextDecoder("utf-16be").decode(d);
+  if (enc === 3) return new TextDecoder("utf-8").decode(d);
+  return decode1255(d);
+}
+
+async function dlyrics(id) {
+  let buf = await driveHead(id, TAG_BYTES);
+  let t = id3(buf);
+  if (!t) return null;
+  const want = x => ["USLT", "ULT", "SYLT", "SLT"].includes(x.id);
+  if (t.frames.some(x => want(x) && !x.complete) || (t.size + 10 > buf.length && !t.frames.some(want))) {
+    buf = await driveHead(id, Math.min(t.size + 10, ART_MAX));   // lyrics may sit after a big cover picture
+    t = id3(buf); if (!t) return null;
+  }
+  let text = "", synced = "";
+  const sy = t.frames.find(x => (x.id === "SYLT" || x.id === "SLT") && x.complete);
+  if (sy) {
+    const b = buf.subarray(sy.start, sy.start + sy.size), enc = b[0], fmt = b[4];
+    let o = skipDesc(b, 6, enc);
+    const lines = [];
+    while (o < b.length - 4) {
+      const e = skipDesc(b, o, enc);
+      const s = decText(enc, b.subarray(o, e - (enc === 1 || enc === 2 ? 2 : 1))).replace(/^\n/, "").trim();
+      if (e + 4 > b.length) break;
+      const ms = u32(b, e);
+      if (fmt === 2 && s) lines.push(lrcTime(ms / 1000) + " " + s);
+      o = e + 4;
+    }
+    synced = lines.join("\n");
+  }
+  const us = t.frames.find(x => (x.id === "USLT" || x.id === "ULT") && x.complete);
+  if (us) {
+    const b = buf.subarray(us.start, us.start + us.size), enc = b[0];
+    const o = skipDesc(b, 4, enc);
+    text = decText(enc, b.subarray(o)).replace(/\u0000/g, "").replace(/\r\n?/g, "\n").trim();
+    if (!synced && /^\[\d+:\d+/m.test(text)) { synced = text; text = ""; }   // LRC saved as plain lyrics
+  }
+  if (text.split("\n").filter(Boolean).length < 3 && /https?:|t\.me\//.test(text)) text = "";   // an ad link, not lyrics
+  if (!text && !synced) return null;
+  if (!text) text = synced.replace(/^\[[^\]]*\]\s*/gm, "");
+  return { text, synced, rtl: hasHebrew(text), source: "tags" };
+}
+
+async function lrclib(url) {
+  const title = (url.searchParams.get("title") || "").trim().slice(0, 200);
+  const artist = (url.searchParams.get("artist") || "").trim().slice(0, 200);
+  const dur = Math.round(+url.searchParams.get("duration") || 0);
+  if (!title) return null;
+  const H = { "User-Agent": "OfficeMusic/1.0 (https://mendy100.github.io/office-music/)" };
+  const shape = x => x && (x.syncedLyrics || x.plainLyrics) && !x.instrumental
+    ? { text: x.plainLyrics || (x.syncedLyrics || "").replace(/^\[[^\]]*\]\s*/gm, ""), synced: x.syncedLyrics || "",
+        rtl: hasHebrew(x.plainLyrics || x.syncedLyrics), source: "lrclib", found: `${x.artistName} - ${x.trackName}` } : null;
+  if (artist) {
+    const q = new URLSearchParams({ track_name: title, artist_name: artist }); if (dur) q.set("duration", dur);
+    const r = await fetch("https://lrclib.net/api/get?" + q, { headers: H, cf: { cacheTtl: 86400 } });
+    if (r.ok) { const x = shape(await r.json()); if (x) return x; }
+  }
+  const r = await fetch("https://lrclib.net/api/search?" + new URLSearchParams({ q: (artist + " " + title).trim() }), { headers: H, cf: { cacheTtl: 86400 } });
+  if (!r.ok) return null;
+  const list = (await r.json()).filter(x => !x.instrumental && (x.syncedLyrics || x.plainLyrics));
+  const norm = s => (s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const nt = norm(title);
+  // only accept a result whose song name matches, and (when we know it) whose length is close
+  const ok = list.filter(x => norm(x.trackName) === nt || norm(x.trackName).includes(nt) || nt.includes(norm(x.trackName)))
+                 .filter(x => !dur || !x.duration || Math.abs(x.duration - dur) <= 4);
+  ok.sort((a, b) => (!!b.syncedLyrics - !!a.syncedLyrics));
+  return shape(ok[0]);
+}
+
 function decode(s) {
   return s.replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n))
           .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCharCode(parseInt(n, 16)))
@@ -375,6 +477,8 @@ async function zingRoute(request, url, env) {
 
     if (path === "/zing/home") return zjson(await zingHome(env));
     if (path === "/zing/search") return zjson(await zingSearch(env, url));
+    const ly = /^\/zing\/lyrics\/(\d{1,9})$/.exec(path);
+    if (ly) return zjson(await zingLyrics(env, +ly[1]));
     const m = /^\/zing\/(album|playlist|artist|genre)\/(\d{1,9})$/.exec(path);
     if (m) return zjson(await zingPage(env, m[1], +m[2]));
     return zjson({ error: "not found" }, 404);
@@ -435,6 +539,23 @@ async function zingSearch(env, url) {
   else                          { list = (await zingGql(env, `query($ids:[Int!]){x:playlists${where}{${PLAYLIST}}}`, { ids })).x; shape = playlistCard; }
   const byId = new Map(list.map(x => [x.id, x]));
   return { tab, items: ids.map(id => byId.get(id)).filter(Boolean).map(shape) };
+}
+
+// some lyrics are saved as web-page markup: keep just the words, one line per paragraph
+const htmlText = s => !/<(p|br|span|div)\b/i.test(s) ? s.trim()
+  : decode(s.replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div)>/gi, "\n").replace(/<[^>]+>/g, "")).replace(/\n{3,}/g, "\n\n").trim();
+
+// Zing keeps lyrics on each track (some typed in, some made by Zing automatically), often with timings.
+async function zingLyrics(env, id) {
+  const d = await zingGql(env, `query($id:Int!){track(where:{id:$id}){id enLyrics heLyrics syncedEnLyrics syncedHeLyrics
+    generatedEnLyrics generatedHeLyrics generatedSyncedEnLyrics generatedSyncedHeLyrics}}`, { id });
+  const t = d.track; if (!t) return { none: true };
+  const pick = (...k) => { for (const x of k) if (t[x] && String(t[x]).trim()) return { key: x, v: t[x] }; return null; };
+  const text = pick("heLyrics", "enLyrics", "generatedHeLyrics", "generatedEnLyrics");
+  const synced = pick("syncedHeLyrics", "syncedEnLyrics", "generatedSyncedHeLyrics", "generatedSyncedEnLyrics");
+  if (!text && !synced) return { none: true };
+  return { text: text ? htmlText(text.v) : "", synced: synced ? synced.v : "", rtl: /He/.test((text || synced).key),
+           generated: /generated/.test((text || synced).key), source: "zing" };
 }
 
 async function zingPage(env, kind, id) {
