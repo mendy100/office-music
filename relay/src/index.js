@@ -477,6 +477,8 @@ async function zingRoute(request, url, env) {
 
     if (path === "/zing/home") return zjson(await zingHome(env));
     if (path === "/zing/search") return zjson(await zingSearch(env, url));
+    const as = /^\/zing\/artist\/(\d{1,9})\/songs$/.exec(path);
+    if (as) return zjson(await zingArtistSongs(env, +as[1]));
     const ly = /^\/zing\/lyrics\/(\d{1,9})$/.exec(path);
     if (ly) return zjson(await zingLyrics(env, +ly[1]));
     const m = /^\/zing\/(album|playlist|artist|genre)\/(\d{1,9})$/.exec(path);
@@ -544,6 +546,20 @@ async function zingSearch(env, url) {
 // some lyrics are saved as web-page markup: keep just the words, one line per paragraph
 const htmlText = s => !/<(p|br|span|div)\b/i.test(s) ? s.trim()
   : decode(s.replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div)>/gi, "\n").replace(/<[^>]+>/g, "")).replace(/\n{3,}/g, "\n\n").trim();
+
+// Every song by an artist (on their own albums and as a guest), newest first, for "Play all" on the artist page.
+async function zingArtistSongs(env, id) {
+  const has = `{some:{id:{equals:$id}}}`;
+  const order = `orderBy:[{album:{releasedAt:desc}},{trackNumber:asc}]`;
+  let d;
+  try {
+    d = await zingGql(env, `query($id:Int!){x:tracks(take:500,where:{OR:[{artists:${has}},{album:{is:{artists:${has}}}}]},${order}){${TRACK}}}`, { id });
+  } catch (e) {
+    d = await zingGql(env, `query($id:Int!){x:tracks(take:500,where:{artists:${has}},${order}){${TRACK}}}`, { id });
+  }
+  const seen = new Set();
+  return { id, tracks: (d.x || []).filter(t => !seen.has(t.id) && seen.add(t.id)).map(t => trackItem(t)) };
+}
 
 // Zing keeps lyrics on each track (some typed in, some made by Zing automatically), often with timings.
 async function zingLyrics(env, id) {

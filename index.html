@@ -1936,7 +1936,7 @@ async function zSearchView(v) {
 // Add up to 25 more songs by this artist to the end of the speaker's queue (skipping songs already in it).
 async function zKeepGoing(artistId, skipIds) {
   try {
-    const d = await zapi(`artist/${artistId}`);
+    const d = await zapi(`artist/${artistId}/songs`);
     const extra = (d.tracks || []).filter(x => !skipIds.has(x.id)).slice(0, 25).map(zSong);
     const ms = mediaSession();
     if (!extra.length || !ms) return;
@@ -1978,6 +1978,28 @@ function zTrackRow(t, c, num, songs, index, moreFrom, tracks) {
   return row;
 }
 
+// "Play all" / "Shuffle" on an artist page: every song by the artist (own albums and guest appearances), newest first
+function zArtistActions(d) {
+  const box = zel('div', 'dv-actions');
+  const play = zel('button', 'driveall'); play.type = 'button'; play.innerHTML = `${PLAY_ICON}<span>Play all</span>`;
+  const shuf = zel('button', 'dv-shuffle'); shuf.type = 'button'; shuf.innerHTML = '<span>⤮</span> Shuffle';
+  box.append(play, shuf);
+  const songs = zapi(`artist/${d.id}/songs`).then(r => (r.tracks || []).map(zSong));
+  songs.then(list => {
+    if (!list.length) { box.replaceChildren(zel('span', 'zmeta', 'No songs found')); return; }
+    play.querySelector('span').textContent = `Play all ${list.length} songs`;
+  }).catch(() => box.replaceChildren(zel('span', 'zmeta', "Couldn't load the songs")));
+  const go = async (btn, mix) => {
+    btn.classList.add('busy');
+    try { const list = await songs; if (list.length) await playAlbum(mix ? shuffled(list) : list, 0, btn); }
+    catch (e) { toast("Couldn't load the songs"); }
+    btn.classList.remove('busy');
+  };
+  play.onclick = () => go(play, false);
+  shuf.onclick = () => go(shuf, true);
+  return box;
+}
+
 // album / playlist / artist / genre pages
 function zPageView(d) {
   const page = zel('div', 'zpage');
@@ -2001,6 +2023,7 @@ function zPageView(d) {
   const meta = [d.year, d.tracks ? n(d.tracks.length, 'song', 'songs') : '', d.albums ? n(d.albums.length, 'album', 'albums') : '',
                 d.premium ? 'Z+ premium' : ''].filter(Boolean).join(' · ');
   if (meta) info.appendChild(zel('div', 'zmeta', meta));
+  if (d.kind === 'artist') info.appendChild(zArtistActions(d));
   head.appendChild(info);
   page.appendChild(head);
   const moreFrom = d.kind === 'album' && d.artists && d.artists[0] ? d.artists[0].id : null;
