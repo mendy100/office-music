@@ -3458,6 +3458,45 @@ $('who').addEventListener('change', myName);
     const R = (window.chrome && chrome.cast && chrome.cast.media && chrome.cast.media.RepeatMode) || {}, mode = p.ms && p.ms.repeatMode;
     return !mode ? 'off' : mode === R.SINGLE ? 'one' : mode === R.ALL || mode === R.ALL_AND_SHUFFLE ? 'all' : 'off';
   };
+  // the speaker's queue, for Zing's "Up next" list (k = the speaker's own number for that place in the queue)
+  const zingId = it => +(/\/zing\/p\/(\d{1,9})\.mp3/.exec((it.media && it.media.contentId) || '') || [])[1] || null;
+  const speakerList = p => p.items.filter(zingId).map(it => {
+    const md = it.media.metadata || {}, ch = byUrl[it.media.contentId] || {}, img = (md.images && md.images[0] && md.images[0].url) || ch.image || '';
+    return { k: it.itemId, id: zingId(it), name: str(md.title || ch.name, 200), artist: str(md.artist || ch.artist, 200), image: pic(img), dur: +it.media.duration || 0 };
+  });
+  // A change made in Zing's list: `was` and `now` are the coming songs before and after it. Only the difference is sent to
+  // the speaker, so the song that is playing goes on, and songs Zing doesn't know about are left alone.
+  let queueWork = Promise.resolve();
+  async function changeQueue(was, now, clear) {
+    const p = playbackInfo(), M = chrome.cast.media;
+    if (!p || p.remote || !p.ms || p.idx < 0) return;
+    const run = (name, req) => new Promise((ok, bad) => p.ms[name](req, ok, () => bad(new Error('the speaker did not accept the change'))));
+    if (clear) {                                              // everything except the song that is playing
+      const all = p.items.filter((_, i) => i !== p.idx).map(it => it.itemId);
+      if (all.length) await run('queueRemoveItems', new M.QueueRemoveItemsRequest(all));
+      return new Promise(r => setTimeout(r, 400));
+    }
+    const coming = p.items.slice(p.idx + 1), free = coming.slice();
+    const plan = now.map(s => { const i = free.findIndex(it => zingId(it) === s.id); return i < 0 ? { song: s } : { it: free.splice(i, 1)[0] }; });
+    const left = now.map(s => s.id), gone = [];               // in `was` but no longer in `now`
+    for (const s of was) { const i = left.indexOf(s.id); if (i >= 0) left.splice(i, 1); else { const j = free.findIndex(it => zingId(it) === s.id); if (j >= 0) gone.push(free.splice(j, 1)[0]); } }
+    if (gone.length) await run('queueRemoveItems', new M.QueueRemoveItemsRequest(gone.map(it => it.itemId)));
+    const stay = coming.filter(it => !gone.includes(it)), order = plan.filter(x => x.it).map(x => x.it).concat(free);
+    if (order.some((it, i) => it !== stay[i])) await run('queueReorderItems', new M.QueueReorderItemsRequest(p.items.slice(0, p.idx + 1).concat(order).map(it => it.itemId)));
+    for (let i = 0; i < plan.length; i++) {
+      if (!plan[i].song) continue;
+      const add = []; while (i < plan.length && plan[i].song) add.push(plan[i++].song);
+      const next = i < plan.length ? plan[i].it : free[0];    // the new songs go in front of this one, or at the end
+      for (const part of castChunks(add)) {
+        const req = new M.QueueInsertItemsRequest(part.map(c => castQueueItem(c, myName())));
+        if (next) req.insertBefore = next.itemId;
+        await run('queueInsertItems', req);
+      }
+    }
+    if (!shuffleOn) shuffleOrig = p.items.slice(0, p.idx + 1).map(it => it.media && it.media.contentId).concat(now.map(s => s.url), free.map(it => it.media && it.media.contentId));
+    await new Promise(r => setTimeout(r, 400));               // let the speaker report its new queue before the next change
+  }
+
   // tell Zing's own player bar what is on the speaker, so it shows that song and its time
   function sendNow() {
     if (!ready || !frame || !frame.contentWindow) return;
@@ -3471,6 +3510,7 @@ $('who').addEventListener('change', myName);
         playing: !!p.playing, cur: +p.cur || 0, dur: +p.dur || 0,
         next: p.idx > -1 && (p.idx < p.items.length - 1 || (repeatNow(p) === 'all' && p.items.length > 1)), prev: p.idx > 0,
         repeat: repeatNow(p), speed: (p.ms && +p.ms.playbackRate) || 1,
+        list: p.remote || !p.items.length ? null : speakerList(p), k: p.idx > -1 ? p.items[p.idx].itemId : null,
       };
     }
     // the speaker's volume (null = not connected from here) and this page's shuffle setting
@@ -3498,6 +3538,20 @@ $('who').addEventListener('change', myName);
         $('vol').value = v; sendVolume(v); return;
       }
       if (m.do === 'shuffle') { if (!!m.on !== !!shuffleOn) playerAction('shuffle'); setTimeout(sendNow, 300); return; }
+      if (m.do === 'queue') {
+        const songs = l => (Array.isArray(l) ? l : []).slice(0, 1000).filter(s => s && Number.isInteger(s.id) && s.id > 0)
+          .map(s => ({ ...zSong({ id: s.id, name: str(s.name, 200), artist: str(s.artist, 200), image: pic(s.image) }), id: s.id }));
+        const was = songs(m.was), now = songs(m.now);
+        if (m.locked) toast('That song needs a Zing Premium (Z+) subscription');
+        queueWork = queueWork.then(() => changeQueue(was, now, m.clear === true)).catch(err => toast('Could not change the queue: ' + (err && err.message || err)))
+          .then(() => { paintPlayer(); sendNow(); });
+        return;
+      }
+      if (m.do === 'jump') {
+        const p = playbackInfo(); if (!p || !p.ms || !p.items.some(it => it.itemId === m.k)) return;
+        p.ms.queueJumpToItem(m.k, () => setTimeout(() => { paintPlayer(); sendNow(); }, 300), () => toast('Could not jump to that song'));
+        return;
+      }
       if (m.do === 'speed') {                                 // Cast has no ready-made call for this, so its message is sent directly
         const p = playbackInfo(), s = liveSession(), to = +m.to;
         if (!s || !p || !p.ms || !(to >= 0.5 && to <= 2)) return;
