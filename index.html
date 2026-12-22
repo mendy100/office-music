@@ -3454,6 +3454,24 @@ $('who').addEventListener('change', myName);
   }
   const timer = setInterval(() => { if (add()) clearInterval(timer); }, 200);
 
+  // tell Zing's own player bar what is on the speaker, so it shows that song and its time
+  function sendNow() {
+    if (!ready || !frame || !frame.contentWindow) return;
+    let now = null;
+    const p = playbackInfo();
+    if (p && p.has) {
+      const url = (p.ms && p.ms.media && p.ms.media.contentId) || (lastStatus && lastStatus.url) || '';
+      const id = +(/\/zing\/p\/(\d{1,9})\.mp3/.exec(url) || [])[1] || null, ch = byUrl[url] || {};
+      if (id || ch.zlive) now = {
+        id, url: id ? '' : url, name: str(ch.name, 200), artist: str(ch.artist, 200), image: pic(ch.image || ''),
+        playing: !!p.playing, cur: +p.cur || 0, dur: +p.dur || 0,
+        next: p.idx > -1 && p.idx < p.items.length - 1, prev: p.idx > 0,
+      };
+    }
+    frame.contentWindow.postMessage({ zingsite: 1, now }, PROXY);
+  }
+  setInterval(sendNow, 1000);
+
   // songs played in that tab arrive here and go to the speaker
   addEventListener('message', async e => {
     const m = e.data;
@@ -3467,6 +3485,14 @@ $('who').addEventListener('change', myName);
         return;
       }
       if (m.do === 'failed') { ready = true; return toast('Zing changed something: songs in this tab will play on this PC, not the speaker'); }
+      if (['pause', 'resume', 'next', 'prev', 'seek'].includes(m.do)) {          // the buttons of Zing's player bar
+        const p = playbackInfo(); if (!p || !p.has) return;
+        if (m.do === 'seek') { if (Number.isFinite(m.to)) seekTo(Math.max(0, Math.min(p.dur || 0, m.to))); }
+        else if (m.do === 'next' || m.do === 'prev') playerAction(m.do);
+        else if (p.playing === (m.do === 'pause')) playerAction('toggle');
+        setTimeout(sendNow, 500);
+        return;
+      }
       if (m.do === 'connect') {
         if (ctx && !connecting && !liveSession()) connecting = ensureSession().then(() => true, () => false).finally(() => setTimeout(() => { connecting = null; }, 0));
         return;
