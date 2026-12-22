@@ -3390,6 +3390,87 @@ $('who').addEventListener('change', myName);
   window.addEventListener('popstate', () => applyRoute(location.hash));
 })();
 </script>
+<!-- "Zing website" tab: the real Zing site, through a private proxy (a locked Cloudflare Worker).
+     Hidden unless switched on in this Chrome: open the page once with
+     #zingsite=<private key> (and #zingsite=off to switch it off). Never put the key in this repository, it is public. -->
+<style>
+  #zsite { display: none; min-width: 0; min-height: 0; position: relative; }
+  #zsite iframe { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
+  #zsitehelp { position: absolute; left: 0; right: 0; top: 0; padding: 12px 18px; background: var(--soft); color: var(--ink); border-bottom: 2px solid var(--line); font-weight: 600; }
+  body.zsite-on #channels { display: none; }
+  body.zsite-on #zsite { display: block; }
+  .side .tab[data-key="zingsite"]::before { content: "Z"; font-weight: 800; }
+  @media (max-width: 900px) { #zsite { height: 75vh; } }
+</style>
+<script>
+(() => {
+  const KEY = 'officeZingSite', PROXY = 'https://zing-site.mendy-041.workers.dev';
+  let key = '';
+  const want = (/^#zingsite=([\w-]+)$/.exec(location.hash) || [])[1];
+  if (want) history.replaceState(null, '', location.pathname + location.search);   // keep the key out of the address bar
+  try {
+    if (want === 'off') localStorage.removeItem(KEY); else if (want) localStorage.setItem(KEY, want);
+    key = localStorage.getItem(KEY); if (!key) return;
+  } catch (e) { return; }
+
+  let frame = null, ready = false, connecting = null;
+  const str = (v, n) => String(v == null ? '' : v).slice(0, n);
+  const pic = v => /^https:\/\//.test(v) ? str(v, 600) : '';
+
+  function add() {
+    const tabs = $('tabs'), main = $('channels');
+    if (!tabs.querySelector('.sidehead')) return false;       // the page is still building its tabs
+    const panel = zel('div'); panel.id = 'zsite'; main.after(panel);
+    const help = zel('div', '', 'Zing isn\'t answering. Click this tab again to retry.'); help.id = 'zsitehelp'; help.hidden = true;
+    panel.appendChild(help);
+    const btn = zel('button', 'tab', 'Zing website'); btn.type = 'button'; btn.dataset.key = 'zingsite';
+    tabs.querySelector('[data-key="zing"]').after(btn);
+    btn.addEventListener('click', () => {
+      if (!ready) {                                           // loaded on first use, then kept
+        if (frame) frame.remove();
+        frame = document.createElement('iframe'); frame.title = 'Zing website';
+        frame.allow = 'autoplay; fullscreen; encrypted-media; clipboard-write';
+        frame.src = PROXY + '/__office/open#' + key; panel.appendChild(frame);
+        help.hidden = true; clearTimeout(btn._t);
+        btn._t = setTimeout(() => { help.hidden = ready; }, 20000);
+      }
+      tabs.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t === btn));
+      document.body.classList.add('zsite-on');
+    });
+    tabs.addEventListener('click', e => {                     // any other tab (also Back / Forward) brings the page back
+      const t = e.target.closest('.tab');
+      if (t && t !== btn) { document.body.classList.remove('zsite-on'); btn.classList.remove('on'); }
+    });
+    return true;
+  }
+  const timer = setInterval(() => { if (add()) clearInterval(timer); }, 200);
+
+  // songs played in that tab arrive here and go to the speaker
+  addEventListener('message', async e => {
+    const m = e.data;
+    if (e.origin !== PROXY || !frame || e.source !== frame.contentWindow || !m || m.zingsite !== 1) return;
+    try {
+      if (m.do === 'ready') { ready = true; $('zsitehelp').hidden = true; $('zsite').dataset.speaker = 'on'; return; }
+      if (m.do === 'failed') { ready = true; return toast('Zing changed something: songs in this tab will play on this PC, not the speaker'); }
+      if (m.do === 'connect') {
+        if (ctx && !connecting && !liveSession()) connecting = ensureSession().then(() => true, () => false).finally(() => setTimeout(() => { connecting = null; }, 0));
+        return;
+      }
+      if (connecting && !(await connecting)) return;          // the device list was closed
+      if (m.do === 'radio' && /^https:\/\//.test(m.url)) {
+        const c = { url: str(m.url, 1000), name: str(m.song.name, 200), artist: 'Zing live radio', image: pic(m.song.image), zlive: true };
+        byUrl[c.url] = c;
+        return playEntry(c);
+      }
+      if (m.do === 'play' && Array.isArray(m.songs) && m.songs[m.start] && m.songs.every(s => s && Number.isInteger(s.id) && s.id > 0)) {
+        const songs = m.songs.map(s => zSong({ id: s.id, name: str(s.name, 200), artist: str(s.artist, 200), image: pic(s.image) }));
+        if (liveSession() && lastStatus && lastStatus.url === songs[m.start].url) return playerAction('toggle');   // already on: pause / resume
+        playAlbum(songs, m.start);
+      }
+    } catch (err) { toast('Could not play: ' + (err && err.message || err)); }
+  });
+})();
+</script>
 <script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
 </body>
 </html>
