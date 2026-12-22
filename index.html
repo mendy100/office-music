@@ -3454,6 +3454,10 @@ $('who').addEventListener('change', myName);
   }
   const timer = setInterval(() => { if (add()) clearInterval(timer); }, 200);
 
+  const repeatNow = p => {
+    const R = (window.chrome && chrome.cast && chrome.cast.media && chrome.cast.media.RepeatMode) || {}, mode = p.ms && p.ms.repeatMode;
+    return !mode ? 'off' : mode === R.SINGLE ? 'one' : mode === R.ALL || mode === R.ALL_AND_SHUFFLE ? 'all' : 'off';
+  };
   // tell Zing's own player bar what is on the speaker, so it shows that song and its time
   function sendNow() {
     if (!ready || !frame || !frame.contentWindow) return;
@@ -3465,10 +3469,13 @@ $('who').addEventListener('change', myName);
       if (id || ch.zlive) now = {
         id, url: id ? '' : url, name: str(ch.name, 200), artist: str(ch.artist, 200), image: pic(ch.image || ''),
         playing: !!p.playing, cur: +p.cur || 0, dur: +p.dur || 0,
-        next: p.idx > -1 && p.idx < p.items.length - 1, prev: p.idx > 0,
+        next: p.idx > -1 && (p.idx < p.items.length - 1 || (repeatNow(p) === 'all' && p.items.length > 1)), prev: p.idx > 0,
+        repeat: repeatNow(p), speed: (p.ms && +p.ms.playbackRate) || 1,
       };
     }
-    frame.contentWindow.postMessage({ zingsite: 1, now }, PROXY);
+    // the speaker's volume (null = not connected from here) and this page's shuffle setting
+    const vol = player && player.isConnected ? (Date.now() < volLockUntil ? +$('vol').value / 100 : +player.volumeLevel || 0) : null;
+    frame.contentWindow.postMessage({ zingsite: 1, now, box: { vol, shuffle: !!shuffleOn } }, PROXY);
   }
   setInterval(sendNow, 1000);
 
@@ -3485,6 +3492,21 @@ $('who').addEventListener('change', myName);
         return;
       }
       if (m.do === 'failed') { ready = true; return toast('Zing changed something: songs in this tab will play on this PC, not the speaker'); }
+      if (m.do === 'volume') {
+        if (!Number.isFinite(m.to) || !player || !player.isConnected) return;
+        const v = Math.round(Math.max(0, Math.min(1, m.to)) * 100);
+        $('vol').value = v; sendVolume(v); return;
+      }
+      if (m.do === 'shuffle') { if (!!m.on !== !!shuffleOn) playerAction('shuffle'); setTimeout(sendNow, 300); return; }
+      if (m.do === 'speed') {                                 // Cast has no ready-made call for this, so its message is sent directly
+        const p = playbackInfo(), s = liveSession(), to = +m.to;
+        if (!s || !p || !p.ms || !(to >= 0.5 && to <= 2)) return;
+        s.getSessionObj().sendMessage('urn:x-cast:com.google.cast.media',
+          { type: 'SET_PLAYBACK_RATE', playbackRate: to, mediaSessionId: p.ms.mediaSessionId, requestId: Date.now() % 1e9 },
+          () => setTimeout(sendNow, 500), () => { toast('The speaker did not accept the speed change'); sendNow(); });
+        return;
+      }
+      if (m.do === 'repeat') { playerAction('repeat'); setTimeout(sendNow, 700); return; }
       if (['pause', 'resume', 'next', 'prev', 'seek'].includes(m.do)) {          // the buttons of Zing's player bar
         const p = playbackInfo(); if (!p || !p.has) return;
         if (m.do === 'seek') { if (Number.isFinite(m.to)) seekTo(Math.max(0, Math.min(p.dur || 0, m.to))); }
