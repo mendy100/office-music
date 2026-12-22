@@ -3433,7 +3433,7 @@ $('who').addEventListener('change', myName);
       if (!ready) {                                           // loaded on first use, then kept
         if (frame) frame.remove();
         frame = document.createElement('iframe'); frame.title = 'Zing website';
-        frame.allow = 'autoplay; fullscreen; encrypted-media; clipboard-write';
+        frame.allow = 'microphone; autoplay; fullscreen; encrypted-media; clipboard-write';
         frame.src = PROXY + '/__office/open#' + key + path; panel.appendChild(frame);
         help.hidden = true; clearTimeout(btn._t);
         btn._t = setTimeout(() => { help.hidden = ready; }, 20000);
@@ -3445,7 +3445,10 @@ $('who').addEventListener('change', myName);
     tabs.addEventListener('click', e => {                     // any other tab (also Back / Forward) brings the page back
       const t = e.target.closest('.tab');
       if (t && t !== btn) { document.body.classList.remove('zsite-on'); btn.classList.remove('on'); }
-    });
+    }, true);                                                  // before the tab's own click, which sets its address
+    // a tab that finishes loading late must not put its address over Zing's
+    const pageSync = routeSync;
+    routeSync = () => { if (!document.body.classList.contains('zsite-on')) pageSync(); };
     if (location.hash.startsWith('#/zingsite')) btn.click();  // the page was opened or refreshed on this tab
     return true;
   }
