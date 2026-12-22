@@ -3414,6 +3414,10 @@ $('who').addEventListener('change', myName);
   } catch (e) { return; }
 
   let frame = null, ready = false, connecting = null;
+  // the address follows the Zing tab:  #/zingsite/album/123  (so Refresh and Back return to the same place)
+  const okPath = p => typeof p === 'string' && /^\/(?!\/)[^\\#]{0,300}$/.test(p);
+  const fromHash = () => { const p = location.hash.slice('#/zingsite'.length); return location.hash.startsWith('#/zingsite') && okPath(p) ? p : ''; };
+  let path = fromHash() || '/home';
   const str = (v, n) => String(v == null ? '' : v).slice(0, n);
   const pic = v => /^https:\/\//.test(v) ? str(v, 600) : '';
 
@@ -3430,17 +3434,19 @@ $('who').addEventListener('change', myName);
         if (frame) frame.remove();
         frame = document.createElement('iframe'); frame.title = 'Zing website';
         frame.allow = 'autoplay; fullscreen; encrypted-media; clipboard-write';
-        frame.src = PROXY + '/__office/open#' + key; panel.appendChild(frame);
+        frame.src = PROXY + '/__office/open#' + key + path; panel.appendChild(frame);
         help.hidden = true; clearTimeout(btn._t);
         btn._t = setTimeout(() => { help.hidden = ready; }, 20000);
       }
       tabs.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t === btn));
       document.body.classList.add('zsite-on');
+      if (!location.hash.startsWith('#/zingsite')) history.pushState(null, '', '#/zingsite' + path);
     });
     tabs.addEventListener('click', e => {                     // any other tab (also Back / Forward) brings the page back
       const t = e.target.closest('.tab');
       if (t && t !== btn) { document.body.classList.remove('zsite-on'); btn.classList.remove('on'); }
     });
+    if (location.hash.startsWith('#/zingsite')) btn.click();  // the page was opened or refreshed on this tab
     return true;
   }
   const timer = setInterval(() => { if (add()) clearInterval(timer); }, 200);
@@ -3451,6 +3457,12 @@ $('who').addEventListener('change', myName);
     if (e.origin !== PROXY || !frame || e.source !== frame.contentWindow || !m || m.zingsite !== 1) return;
     try {
       if (m.do === 'ready') { ready = true; $('zsitehelp').hidden = true; $('zsite').dataset.speaker = 'on'; return; }
+      if (m.do === 'path') {
+        if (!okPath(m.path)) return;
+        path = m.path;                                        // moving inside Zing already adds a Back step, so only the text changes
+        if (document.body.classList.contains('zsite-on')) history.replaceState(null, '', '#/zingsite' + path);
+        return;
+      }
       if (m.do === 'failed') { ready = true; return toast('Zing changed something: songs in this tab will play on this PC, not the speaker'); }
       if (m.do === 'connect') {
         if (ctx && !connecting && !liveSession()) connecting = ensureSession().then(() => true, () => false).finally(() => setTimeout(() => { connecting = null; }, 0));
