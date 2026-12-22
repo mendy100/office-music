@@ -352,7 +352,8 @@ function decode(s) {
 //   GET  /zing/status               -> { signedIn, email }
 //   POST /zing/login   {email,password}
 //   POST /zing/logout
-//   GET  /zing/home                 -> new albums, singles, playlists, artists, genres
+//   GET  /zing/home                 -> every section of Zing's own home screen, live
+//   GET  /zing/kids  /zing/podcasts  /zing/top?period=  /zing/list/<genres|playlists|artistplaylists|artists|torah>?skip=
 //   GET  /zing/search?q=&tab=TRACKS|ALBUMS|ARTISTS|PLAYLISTS
 //   GET  /zing/album/<id>  /zing/playlist/<id>  /zing/artist/<id>  /zing/genre/<id>
 //   GET  /zing/p/<trackId>.mp3      -> the audio (the speaker fetches this)
@@ -476,13 +477,18 @@ async function zingRoute(request, url, env) {
     if (request.method !== "GET") return zjson({ error: "method not allowed" }, 405);
 
     if (path === "/zing/home") return zjson(await zingHome(env));
+    if (path === "/zing/kids") return zjson(await zingKids(env));
+    if (path === "/zing/podcasts") return zjson(await zingPodcasts(env));
+    if (path === "/zing/top") return zjson(await zingTop(env, url));
+    const li = /^\/zing\/list\/(genres|playlists|artistplaylists|artists|torah)$/.exec(path);
+    if (li) return zjson(await zingList(env, li[1], url));
     if (path === "/zing/search") return zjson(await zingSearch(env, url));
     const as = /^\/zing\/artist\/(\d{1,9})\/songs$/.exec(path);
     if (as) return zjson(await zingArtistSongs(env, +as[1]));
     const ly = /^\/zing\/lyrics\/(\d{1,9})$/.exec(path);
     if (ly) return zjson(await zingLyrics(env, +ly[1]));
     const m = /^\/zing\/(album|playlist|artist|genre)\/(\d{1,9})$/.exec(path);
-    if (m) return zjson(await zingPage(env, m[1], +m[2]));
+    if (m) return zjson(await zingPage(env, m[1], +m[2], url));
     return zjson({ error: "not found" }, 404);
   } catch (e) {
     return zjson({ error: String(e.message || e) }, e.status || 502);
@@ -507,23 +513,154 @@ const trackItem = (t, album) => {
 };
 const TRACK = "id enName heName duration album{id premium images{cdnMedium} artists{enName heName}} artists{enName heName}";
 
-async function zingHome(env) {
-  const byGenre = id => `albums(take:20,where:{genres:{some:{id:{equals:${id}}}}},orderBy:{releasedAt:desc}){${ALBUM}}`;
-  const d = await zingGql(env, `{
-    newAlbums: ${byGenre(34)}
-    singles: ${byGenre(36)}
-    playlists(take:16,where:{private:{equals:false},featured:{equals:true}},orderBy:{index:{sort:asc}}){${PLAYLIST}}
-    genres(take:80,orderBy:{index:{sort:asc}}){id enName heName icon{gradient imageImages{cdnMedium}}}
-    homeArtists(input:{limit:20}){artist{${ARTIST}}}
-  }`);
-  return {
-    newAlbums: d.newAlbums.map(albumCard),
-    singles: d.singles.map(albumCard),
-    playlists: d.playlists.map(playlistCard),
-    artists: (d.homeArtists || []).map(x => x.artist).filter(Boolean).map(artistCard),
-    genres: d.genres.map(g => ({ id: g.id, name: nameOf(g), image: g.icon && g.icon.imageImages && g.icon.imageImages.cdnMedium || null,
-                                 gradient: g.icon && g.icon.gradient || null })),
-  };
+// The home screen has the same sections, in the same order, as zingmusic.app. Each section is asked for separately,
+// so if Zing changes one of them the rest still show. Kept for a minute so many open pages don't hammer Zing.
+const zMemo = new Map();
+async function zCached(key, seconds, make) {
+  const hit = zMemo.get(key);
+  if (hit && hit.until > Date.now()) return hit.value;
+  const value = await make();
+  if (zMemo.size > 200) zMemo.clear();
+  zMemo.set(key, { value, until: Date.now() + seconds * 1000 });
+  return value;
+}
+async function zParts(parts) {
+  const names = Object.keys(parts);
+  const got = await Promise.allSettled(names.map(n => parts[n]()));
+  const bad = got.filter(g => g.status === "rejected");
+  if (bad.length === names.length) throw bad[0].reason;
+  const out = {}; const failed = {};
+  got.forEach((g, i) => { if (g.status === "fulfilled") out[names[i]] = g.value; else { out[names[i]] = []; failed[names[i]] = String(g.reason && g.reason.message || g.reason); } });
+  if (Object.keys(failed).length) out.failed = failed;
+  return out;
+}
+
+const NEWEST = "orderBy:[{releasedAt:desc},{id:desc}]";
+const zAlbums = async (env, genre, take = 18, skip = 0) =>
+  (await zingGql(env, `query($g:Int!,$n:Int!,$s:Int!){x:albums(take:$n,skip:$s,where:{genres:{some:{id:{equals:$g}}}},${NEWEST}){${ALBUM}}}`,
+    { g: genre, n: take, s: skip })).x.map(albumCard);
+
+// a "single" is an album with one song: the card plays that song
+const zSingles = async (env, take = 18) =>
+  (await zingGql(env, `query($n:Int!){x:albums(take:$n,where:{genres:{some:{id:{equals:36}}}},${NEWEST}){${ALBUM}
+    tracks(take:1,orderBy:{trackNumber:asc}){id enName heName duration artists{enName heName}}}}`, { n: take })).x
+    .map(a => ({ ...albumCard(a), track: a.tracks && a.tracks[0] ? trackItem(a.tracks[0], a) : null }));
+
+const zBanners = async (env, page) =>
+  (await zingGql(env, `query($w:BannerWhereInput){x:banners(take:8,where:$w,orderBy:[{index:{sort:asc}}]){id enName heName url
+    enImagesRel{cdnLarge cdnMedium} heImagesRel{cdnLarge cdnMedium}}}`, { w: { showOnPages: { has: page } } })).x
+    .map(b => {
+      const i = b.enImagesRel || b.heImagesRel || {};
+      const m = /(album|artist|playlist|genre|track|podcast)s?\/(\d{1,9})/.exec(b.url || "");
+      return { id: b.id, name: nameOf(b), image: i.cdnLarge || i.cdnMedium || null, url: b.url || null,
+               to: m ? { type: m[1] === "podcast" ? "album" : m[1], id: +m[2] } : null };
+    }).filter(b => b.image);
+
+const zTop = async (env, input) => {
+  const d = await zingGql(env, `query($i:MostPlayedInput!){x:getMostPlayed(input:$i){tracksWithEntities{track{${TRACK}}}}}`, { i: { type: "TRACKS", ...input } });
+  return (d.x && d.x.tracksWithEntities || []).map(x => x.track).filter(t => t && t.album).map(t => trackItem(t));
+};
+
+const zPlaylists = async (env, genre, take = 12, skip = 0) =>
+  (await zingGql(env, `query($g:Int!,$n:Int!,$s:Int!){x:playlists(take:$n,skip:$s,where:{private:{equals:false},featured:{equals:true},
+    playlistTracks:{some:{}},playlistGenres:{some:{id:{equals:$g}}}},orderBy:{index:{sort:asc}}){${PLAYLIST} playlistTracks(take:300){track{duration}}}}`,
+    { g: genre, n: take, s: skip })).x.map(p => {
+      const min = Math.round((p.playlistTracks || []).reduce((n, x) => n + (x.track && x.track.duration || 0), 0) / 60);
+      const c = playlistCard(p);
+      if (min) c.sub += ` · ${min >= 60 ? Math.floor(min / 60) + " hr " : ""}${min % 60 ? min % 60 + " min" : ""}`.trimEnd();
+      return c;
+    });
+
+const zGenres = async (env, take) =>
+  (await zingGql(env, `query($n:Int!){x:genres(take:$n,orderBy:{index:{sort:asc}}){id enName heName icon{gradient imageImages{cdnMedium}}}}`, { n: take })).x
+    .map(g => ({ id: g.id, name: nameOf(g), image: g.icon && g.icon.imageImages && g.icon.imageImages.cdnMedium || null, gradient: g.icon && g.icon.gradient || null }));
+
+// the first dozen genres (the ones on the home screen) also say how many albums they hold
+const zGenresCounted = async env => {
+  const list = await zGenres(env, 80);
+  try {
+    const n = await zingGql(env, `{${list.slice(0, 12).map(g => `g${g.id}:albumsCount(where:{genres:{some:{id:{equals:${g.id}}}}})`).join(" ")}}`);
+    list.forEach(g => { if (n["g" + g.id]) g.count = n["g" + g.id]; });
+  } catch (e) { /* the counts are only decoration */ }
+  return list;
+};
+
+const zHomeArtists = async env =>
+  ((await zingGql(env, `{x:homeArtists(input:{limit:20}){reason artist{${ARTIST}}}}`)).x || []).filter(x => x.artist)
+    .map(x => ({ ...artistCard(x.artist), sub: /TREND/i.test(x.reason || "") ? "Trending" : "" }));
+
+const zArtists = async (env, where, order, take, skip = 0) =>
+  (await zingGql(env, `query($w:ArtistWhereInput!,$n:Int!,$s:Int!){x:artists(take:$n,skip:$s,where:$w,orderBy:[${order}]){${ARTIST}}}`,
+    { w: where, n: take, s: skip })).x.map(artistCard);
+const inCategory = name => ({ categories: { some: { enName: { contains: name, mode: "insensitive" } } } });
+
+const zRadio = async env =>
+  (await zingGql(env, `{x:channels(take:24,skip:0){id enName heName images cdnImages url premium}}`)).x.map(c => {
+    const pic = v => typeof v === "string" ? v : Array.isArray(v) ? pic(v[0]) : v && typeof v === "object" ? pic(v.cdnMedium || v.medium || v.cdnLarge || v.large || Object.values(v)[0]) : null;
+    return { id: c.id, name: nameOf(c), image: pic(c.cdnImages) || pic(c.images), url: c.url || null, premium: !!c.premium };
+  }).filter(c => c.url);
+
+// like Zing's home screen: 4 kids' stories, 4 kids' songs and 2 lullaby albums, newest first, taking turns
+const zKidsPicks = async env => {
+  const lists = await Promise.all([[12, 4], [53, 4], [65, 2]].map(([g, n]) => zAlbums(env, g, n)));
+  const out = new Map();
+  for (let i = 0; i < 4; i++) for (const l of lists) if (l[i] && !out.has(l[i].id)) out.set(l[i].id, l[i]);
+  return [...out.values()];
+};
+
+const zingHome = env => zCached("home", 60, () => zParts({
+  banners: () => zBanners(env, "home"),
+  newAlbums: () => zAlbums(env, 34),
+  singles: () => zSingles(env),
+  top: () => zTop(env, { period: "WEEK", limit: 20 }),
+  kids: () => zKidsPicks(env),
+  playlists: () => zPlaylists(env, 7),
+  artistPlaylists: () => zPlaylists(env, 6),
+  genres: () => zGenresCounted(env),
+  artists: () => zHomeArtists(env),
+  torah: () => zArtists(env, inCategory("torah shiurim"), "{enName:asc}", 16),
+  radio: () => zRadio(env),
+}));
+
+const zingKids = env => zCached("kids", 60, () => zParts({
+  banners: () => zBanners(env, "kids"),
+  songs: () => zTop(env, { period: "WEEK", limit: 20, section: "KIDS_SONGS" }),
+  stories: () => zTop(env, { period: "WEEK", limit: 20, section: "KIDS_STORIES" }),
+  albums: () => zAlbums(env, 45, 36),
+  artists: () => zArtists(env, inCategory("kids"), "{totalPlays:desc}", 20),
+}));
+
+const zingPodcasts = env => zCached("podcasts", 60, () => zParts({
+  banners: () => zBanners(env, "podcasts"),
+  shows: async () => {
+    const d = await zingGql(env, `query($i:MostPlayedInput!){x:getMostPlayed(input:$i){albumsWithEntities{album{${ALBUM}}}}}`,
+      { i: { type: "ALBUMS", period: "MONTH", section: "PODCASTS", limit: 40 } });
+    return (d.x && d.x.albumsWithEntities || []).map(x => x.album).filter(Boolean).map(albumCard);
+  },
+  english: () => zAlbums(env, 48, 24),
+  hebrew: () => zAlbums(env, 49, 24),
+  yiddish: () => zAlbums(env, 50, 24),
+}));
+
+// "Show more" lists, a page at a time
+async function zingList(env, name, url) {
+  const skip = Math.min(Math.max(parseInt(url.searchParams.get("skip"), 10) || 0, 0), 20000), size = 48;
+  const make = {
+    genres: () => skip ? [] : zGenres(env, 200),
+    playlists: () => zPlaylists(env, 7, size, skip),
+    artistplaylists: () => zPlaylists(env, 6, size, skip),
+    artists: () => zArtists(env, {}, "{totalPlays:desc},{id:asc}", size, skip),
+    torah: () => zArtists(env, inCategory("torah shiurim"), "{enName:asc},{id:asc}", size, skip),
+  }[name];
+  const items = await zCached(`list ${name} ${skip}`, 60, make);
+  return { items, more: name !== "genres" && items.length === size };
+}
+
+async function zingTop(env, url) {
+  const pick = (k, ok) => ok.includes(url.searchParams.get(k)) ? url.searchParams.get(k) : ok[0];
+  const period = pick("period", ["WEEK", "DAY", "MONTH", "YEAR", "ALL_TIME", "TRENDING"]);
+  const input = period === "TRENDING" ? { period: "WEEK", sort: "TRENDING", limit: 50 } : { period, limit: 50 };
+  return { period, tracks: await zCached("top " + period, 60, () => zTop(env, input)) };
 }
 
 async function zingSearch(env, url) {
@@ -574,7 +711,7 @@ async function zingLyrics(env, id) {
            generated: /generated/.test((text || synced).key), source: "zing" };
 }
 
-async function zingPage(env, kind, id) {
+async function zingPage(env, kind, id, url) {
   if (kind === "album") {
     const d = await zingGql(env, `query($id:Int!){album(where:{id:$id}){id enName heName premium albumType releasedAt
       images{cdnLarge cdnMedium} artists{id enName heName}
@@ -600,11 +737,13 @@ async function zingPage(env, kind, id) {
     return { kind, id: a.id, name: nameOf(a), image: a.images && (a.images.cdnLarge || a.images.cdnMedium) || null,
              albums: d.albums.map(albumCard) };
   }
-  const d = await zingGql(env, `query($id:Int!){genre(where:{id:$id}){id enName heName icon{gradient imageImages{cdnMedium}}}
-    albums(take:80,where:{genres:{some:{id:{equals:$id}}}},orderBy:{releasedAt:desc}){${ALBUM}}}`, { id });
+  const skip = Math.min(Math.max(parseInt(url && url.searchParams.get("skip"), 10) || 0, 0), 20000), size = 60;
+  const d = await zingGql(env, `query($id:Int!,$s:Int!,$n:Int!){genre(where:{id:$id}){id enName heName icon{gradient imageImages{cdnMedium}}}
+    albums(take:$n,skip:$s,where:{genres:{some:{id:{equals:$id}}}},${NEWEST}){${ALBUM}}}`, { id, s: skip, n: size });
   const g = d.genre; if (!g) throw Object.assign(new Error("not found"), { status: 404 });
   return { kind: "genre", id: g.id, name: nameOf(g), gradient: g.icon && g.icon.gradient || null,
-           image: g.icon && g.icon.imageImages && g.icon.imageImages.cdnMedium || null, albums: d.albums.map(albumCard) };
+           image: g.icon && g.icon.imageImages && g.icon.imageImages.cdnMedium || null,
+           albums: d.albums.map(albumCard), more: d.albums.length === size };
 }
 
 async function zingPlay(request, url, env) {
